@@ -9,3 +9,33 @@
 @media(max-width:800px){.topbar{padding:0 17px}.brand small{display:none}.role-indicator{display:none}.topbar-right{gap:6px}.button{padding:0 9px;font-size:10px}.cart-button span{display:none}.left-hud{left:16px;top:94px;max-width:270px}.right-quick{right:15px;top:95px}.bottom-dock{bottom:12px;max-width:calc(100vw - 24px);overflow-x:auto;left:12px;right:12px;transform:none;justify-content:flex-start}.bottom-dock>button{padding:0 8px}.movement-tip,.dock-spacer{display:none}.scene-caption{display:none}.manager-grid{grid-template-columns:1fr}.manager-editor{border-right:0;border-bottom:1px solid #eaf0ed;padding:0 0 17px}.modal-wide{width:min(660px,100%)}.scrim{padding:14px}.modal{max-height:calc(100dvh - 28px)}.modal-head{padding:16px 18px}.modal-body{padding:17px 18px 20px}.shelf-modal-layout,.cart-layout{grid-template-columns:1fr}.shelf-stock-column,.staging-column,.cart-layout>div{min-height:160px}.product-tip span{display:none}}
 @media(max-width:480px){.brand-mark{width:32px;height:32px}.brand strong{font-size:15px}.topbar{height:66px;padding:0 11px}.topbar-right .role-button{font-size:0;width:37px;padding:0;gap:0}.topbar-right .role-button svg:last-child{display:none}.topbar-right .role-button svg:first-child{width:17px}.cart-button{height:36px}.left-hud{top:80px;left:11px}.right-quick{top:80px;right:11px}.quick-button{padding:9px 10px;font-size:9px}.hud-guide{max-width:230px;padding:10px}.hud-guide span{max-width:210px}.bottom-dock{height:58px}.dock-label{padding:0 7px 0 3px}.bottom-dock>button{height:42px;gap:4px;padding:0 6px;font-size:8px}.dock-icon{width:22px;height:22px}.warehouse-panel{top:55%;padding:15px}.warehouse-intro p{max-width:210px}.staging-badge{font-size:0;padding:7px}.staging-badge svg{width:17px}.form-row{gap:7px}.category-field{width:100px}.modal-head h2{font-size:17px}}
 
+/* Keep the 3D Html overlays below all dialogs and give the exam timer a clear HUD treatment. */
+.scrim{z-index:50}
+.countdown{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:145px;padding:9px 12px;border:1px solid #dceae5;border-radius:10px;background:rgba(255,255,255,.94);box-shadow:0 7px 22px rgba(30,67,58,.08);color:#628177;font-size:10px}
+.countdown strong{color:#2e6f61;font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.countdown.urgent{border-color:#f0c9b7;background:#fff8f4}
+.countdown.urgent strong{color:#bf644d}
+.assessment-button{width:100%;margin-top:16px}
+.assessment-history{margin-top:20px;padding-top:17px;border-top:1px solid #eaf0ed}
+.assessment-history-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #edf2ef;color:#63786f;font-size:10px}
+.assessment-history-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.assessment-history-row small{color:#97a7a0;font-size:9px}
+.assessment-history-row .history-error{color:#b77358}
+.assessment-history-row>b{flex:none;color:#438f7e;font-size:13px}
+.shelf-rename-row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.shelf-rename-row input{height:34px;max-width:250px;padding:0 9px;border:1px solid #dfe9e4;border-radius:8px;color:#334c44;font-size:11px}
+.drug-info-link{margin:7px 0}
+.drug-photo-preview{display:block;max-width:140px;max-height:110px;object-fit:contain;margin:8px 0;border:1px solid #e4eee9;border-radius:8px;background:#fff}
+.drug-editor-grid{display:flex;flex-direction:column;gap:10px}
+.patient-line{display:flex;align-items:center;gap:9px;margin:10px 0;color:#456158;font-size:10px}
+.patient-line em{margin-left:auto;color:#83948d;font-style:normal}
+.rx-items{display:flex;flex-direction:column;gap:7px}
+.rx-items>div{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;background:#f4f8f6;color:#526d63;font-size:9px}
+.rx-items>div span:first-child{flex:1}.rx-items small{display:block;color:#95a49d}.rx-items b{white-space:nowrap}
+.score-breakdown{display:flex;flex-direction:column;gap:10px}
+.score-breakdown>div{display:grid;grid-template-columns:1fr minmax(80px,1.2fr) auto;align-items:center;gap:9px;font-size:10px;color:#667c73}
+.score-track{height:6px;overflow:hidden;border-radius:8px;background:#e8efec}.score-track i{display:block;height:100%;border-radius:8px;background:#55a38e}
+.score-breakdown b{min-width:42px;text-align:right;color:#40695d}.score-breakdown b small{color:#9aa9a3;font-size:9px}
+.score-summary{display:flex;align-items:baseline;gap:4px;margin-bottom:18px}.score-summary strong{font-size:42px;color:#438f7e}.score-summary>span{color:#91a39b}.score-summary small{margin-left:auto;color:#7d9289;font-size:10px}
+.feedback-box,.audit-list{margin-top:16px;padding:12px;border-radius:10px;background:#f5f8f6}.feedback-box h3,.audit-list h3{margin:0 0 9px;color:#4e6a60;font-size:11px}.feedback-box p{margin:6px 0;color:#8b6b5e;font-size:10px;line-height:1.5}.audit-list h3{display:flex;justify-content:space-between}.audit-list h3 span{font-size:9px;color:#9aa8a2;font-weight:400}.audit-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #e8efeb;color:#75877f;font-size:9px}.audit-row b{margin-left:auto;color:#b46e55}.audit-state{padding:3px 5px;border-radius:5px;background:#fff0e8;color:#b46e55;white-space:nowrap}.audit-state.resolved{background:#eaf6ef;color:#4b9479}
+
