@@ -8,6 +8,7 @@
 src/
 ├── App.tsx             # 教師／學生 UI、教材管理、倉庫、藥架與調劑籃流程
 ├── PharmacyScene.tsx   # R3F 藥局與倉庫、貨架模型、標籤、漫遊控制器
+├── DrugBox3D.tsx       # 藥盒正反面照片／Canvas 文字貼圖與快取
 ├── store.ts            # Zustand domain actions 與 localStorage persist
 ├── types/pharmacy.ts   # 藥品、處方、教材包、稽核與成績資料型別
 ├── api/pharmacyService.ts # Supabase／localStorage 雙模式資料服務
@@ -128,6 +129,7 @@ export interface InteractionState {
 - 教師模式：兩組預設教材包與處方、代碼查詢、建立教材／病患處方、加入有分類／數量／顏色的藥品、刪除教材包、設定錯架規則。
 - 學生模式：輸入代碼整批進貨或手動進貨；管理待上架推車、架上庫存與調劑籃。
 - 點選藥架開啟操作面板；錯誤分類會阻擋或記錄，架上藥品可拿取，3D 藥盒有懸停藥名提示。
+- 3D 藥盒優先載入藥品照片貼圖，失敗時回退至 512×512 Canvas 學名／劑量／劑型標籤；同一標籤與照片共用貼圖快取。藥品資訊卡更換照片後會即時更新場景。
 - 處方任務可核對病患、診斷、用法與藥品數量；提交後依進貨、上架、藥品與數量正確度結算 100 分制報告，並列出錯架稽核與修正狀態。
 - 教材包與所有教學庫存使用 Zustand persist 保存於瀏覽器。
 - 藥品學名、劑量、劑型為必填；商品名、適應症、圖片與盒色可選填。雲端模式會將圖片上傳至 Supabase Storage。
