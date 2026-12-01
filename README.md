@@ -1,160 +1,55 @@
-# PharmaLab｜3D 模擬藥局教學系統
+# PharmaLab｜線上 3D 模擬藥局教學系統
 
-以 React、TypeScript、Vite、Tailwind CSS、React Three Fiber、Drei、Zustand 與 Supabase 建立的互動式藥局教學系統。未設定雲端環境變數時，自動使用 `localStorage`；圖片在本機模式以 Base64 保存。
+React、TypeScript、Vite、Tailwind CSS、React Three Fiber、Drei、Zustand 與 Supabase 所建置的互動式藥局模擬。沒有設定 Supabase URL 時，服務會自動使用 `localStorage`，圖片以 Base64 暫存。
 
-## 系統架構
+## 架構與資料模型
 
 ```text
 src/
-├── App.tsx             # 教師／學生 UI、教材管理、倉庫、藥架與調劑籃流程
-├── PharmacyScene.tsx   # R3F 藥局與倉庫、貨架模型、標籤、漫遊控制器
-├── DrugBox3D.tsx       # 藥盒正反面照片／Canvas 文字貼圖與快取
-├── store.ts            # Zustand domain actions 與 localStorage persist
-├── types/pharmacy.ts   # 藥品、處方、教材包、稽核與成績資料型別
-├── api/pharmacyService.ts # Supabase／localStorage 雙模式資料服務
-├── main.tsx            # React entry
-├── tailwind.css        # Tailwind layers
-└── styles.css          # 明亮醫療風格 HUD、表單與操作面板
-tailwind.config.js       # Tailwind content/theme 設定
-postcss.config.js        # Tailwind 與 Autoprefixer
-supabase_schema.sql      # PostgreSQL 資料表、RLS 與 Storage bucket
-.env.example             # Supabase 環境變數範本
+├── App.tsx                    # 模式切換、教師管理、倉庫、藥架、調劑籃與評核 UI
+├── PharmacyScene.tsx          # 藥局／倉庫 3D 場景、WASD 漫遊與互動終端
+├── DrugBox3D.tsx              # 藥盒照片或 Canvas 標籤材質、貼圖快取
+├── store.ts                   # Zustand 狀態與 localStorage 持久化
+├── types/pharmacy.ts          # 藥品、教材、處方、稽核、成績及 23 種劑型介面
+├── services/pharmacyService.ts # 應用程式使用的資料服務抽象層
+├── api/pharmacyService.ts     # Supabase／localStorage 雙模式實作
+└── utils/scoringEngine.ts     # 限時調劑、藥品／數量準確度與錯架評分
+supabase_schema.sql            # PostgreSQL schema、RLS 與 drug-photos bucket
+.env.example                   # Supabase 環境變數範本
 ```
 
-### 狀態資料結構（TypeScript）
+主要型別定義在 `src/types/pharmacy.ts`：`DrugSpec` 有必填學名、劑量與劑型，並包含藥理分類、商品名、適應症、照片、OTC/RX 分類與數量；`TeachingPackage` 持有進貨清單和 1～3 張處方；每張 `Prescription` 有自己的 `timeLimitSeconds`；`AssessmentReport` 記錄進貨、上架、藥品、數量及限時完成分數。`DOSAGE_FORMS` 提供藥品表單使用的 23 種劑型選項。
 
-```ts
-export type MedicineCategory = 'OTC' | 'RX'
-export type UserMode = 'teacher' | 'student'
-export type Room = 'pharmacy' | 'warehouse'
+教材包、藥品、處方、工作區狀態與成績紀錄同步到 PostgreSQL；照片透過 `drug-photos` Supabase Storage bucket 儲存。未設定 `VITE_SUPABASE_URL` 時，`pharmacyService` 會改用瀏覽器儲存，開發時不需要雲端帳號。
 
-export interface DrugSpec {
-  id: string
-  genericName: string
-  dosage: string
-  dosageForm: string
-  brandName?: string
-  indications?: string
-  photoUrl?: string
-  category: MedicineCategory
-  quantity: number
-  boxColor?: string
-}
+## 操作流程
 
-export type DrugItem = DrugSpec
+1. 在右上角開啟管理模式，新增教材包、藥品及 1～3 張含病患資料、答案明細和秒數限制的模擬處方；可自訂 4 座 OTC 與 5 座 RX 藥架名稱。
+2. 切換至測驗模式，在倉庫輸入教材代碼或手動進貨。匯入教材包時開始該張處方倒數。
+3. 將藥品放上對應類別藥架，依處方從藥架拿取至調劑籃，然後點擊櫃檯上的調劑終端交卷。倒數歸零會自動交卷並鎖定本次操作。
+4. 評核報告列出錯架、品項及數量回饋；成績紀錄可在管理模式檢視。
 
-export interface TeachingPackage {
-  id: string
-  code: string
-  title: string
-  stockList: DrugItem[]
-  prescriptions: Prescription[]
-}
+場景支援 WASD／方向鍵移動、滑鼠旋轉視角，以及底部的區域快捷視角。開啟藥架或管理視窗時會隱藏 3D 懸浮標籤，避免遮擋 2D 操作介面。
 
-export interface PrescriptionItem {
-  drugId: string
-  drugName: string
-  requiredCategory: 'OTC' | 'RX'
-  dosageInstruction: string
-  requiredQuantity: number
-}
-
-export interface Prescription {
-  id: string
-  patientName: string
-  patientAge: number
-  diagnosis: string
-  items: PrescriptionItem[]
-}
-
-export interface AuditViolation {
-  id: string
-  timestamp: number
-  type: 'MISPLACEMENT_RX_IN_OTC' | 'MISPLACEMENT_OTC_IN_RX'
-  drugName: string
-  shelfId: string
-  deduction: number
-  isResolved: boolean
-}
-
-export interface AssessmentReport {
-  totalScore: number
-  breakdown: {
-    stockingScore: number
-    shelvingScore: number
-    dispensingAccuracyScore: number
-    quantityAccuracyScore: number
-  }
-  violations: AuditViolation[]
-  dispensingErrors: string[]
-}
-
-export interface StockEntry extends Omit<DrugSpec, 'quantity'> {
-  quantity: number
-}
-
-export interface PharmacyShelf {
-  id: string
-  label: string
-  category: MedicineCategory
-  stock: StockEntry[]
-}
-
-export interface InteractionState {
-  selectedShelfId: string | null
-  room: Room
-  mode: UserMode
-  showTeacherPanel: boolean
-  showCart: boolean
-  activePackageId: string | null
-  activePrescriptionId: string | null
-  wrongShelfPolicy: 'block' | 'allow'
-  errorCount: number
-  violations: AuditViolation[]
-  assessmentReport: AssessmentReport | null
-  staging: StockEntry[]
-  basket: StockEntry[]
-  shelves: PharmacyShelf[]
-}
-```
-
-`InteractionState` 是 UI／領域狀態的文件化形狀；`PharmacyStore` 在 [src/store.ts](src/store.ts) 擴充套件包集合和領域操作。上架／拿取採用藥品 ID 合併數量，藥架分類錯誤則依 `wrongShelfPolicy` 阻擋或允許並累計錯誤。
-
-雲端資料存取集中於 [src/api/pharmacyService.ts](src/api/pharmacyService.ts)。Supabase 模式將教材包、藥品規格、工作區庫存、稽核與最新成績同步至 PostgreSQL，圖片上傳至 `drug-photos` bucket；本機模式透過同一服務介面保存 JSON 與 Base64 圖片。
-
-## 功能
-
-- 明亮現代藥局場景：入口、四座 OTC 藥架、調劑櫃檯、五座 RX 藥架、倉庫門與倉庫貨架。
-- OrbitControls 滑鼠視角與 WASD／方向鍵漫遊；底部提供入口、OTC、處方區與倉庫快速視角。
-- 教師模式：兩組預設教材包與處方、代碼查詢、建立教材／病患處方、加入有分類／數量／顏色的藥品、刪除教材包、設定錯架規則。
-- 學生模式：輸入代碼整批進貨或手動進貨；管理待上架推車、架上庫存與調劑籃。
-- 點選藥架開啟操作面板；錯誤分類會阻擋或記錄，架上藥品可拿取，3D 藥盒有懸停藥名提示。
-- 3D 藥盒優先載入藥品照片貼圖，失敗時回退至 512×512 Canvas 學名／劑量／劑型標籤；同一標籤與照片共用貼圖快取。藥品資訊卡更換照片後會即時更新場景。
-- 處方任務可核對病患、診斷、用法與藥品數量；提交後依進貨、上架、藥品與數量正確度結算 100 分制報告，並列出錯架稽核與修正狀態。
-- 教材包與所有教學庫存使用 Zustand persist 保存於瀏覽器。
-- 藥品學名、劑量、劑型為必填；商品名、適應症、圖片與盒色可選填。雲端模式會將圖片上傳至 Supabase Storage。
-
-## 安裝與啟動
+## 本機啟動
 
 ```bash
 npm install
 npm run dev
 ```
 
-產生正式版：
+建立正式版：
 
 ```bash
 npm run build
 npm run preview
 ```
 
-首次在本機執行前需安裝 `package.json` 列出的依賴。未提供 Supabase 設定時，資料保存在本機瀏覽器。
+## 啟用 Supabase
 
-## Supabase 雲端模式
+1. 複製 `.env.example` 為 `.env.local`，填入 `VITE_SUPABASE_URL` 與 `VITE_SUPABASE_ANON_KEY`。
+2. 在 Supabase SQL Editor 執行 `supabase_schema.sql`。
+3. 重新啟動 Vite 開發伺服器。圖片上傳限制為 PNG、JPG、WebP 或 GIF，且小於 5 MB。
 
-1. 建立 Supabase 專案，將 `.env.example` 複製為 `.env.local`，填入 `VITE_SUPABASE_URL` 與 `VITE_SUPABASE_ANON_KEY`。
-2. 在 Supabase SQL Editor 執行根目錄的 `supabase_schema.sql`。
-3. 執行 `npm run dev`。設定 `VITE_SUPABASE_URL` 後應用程式會使用雲端資料庫與 Storage；未設定時使用本機模式。
-
-SQL 目前包含免登入教室展示用的 anon 讀寫政策，方便快速試用。正式公開部署前，請改用 Supabase Auth、教師／學生角色與 workspace 權限政策，避免匿名使用者修改共用資料。
+Schema 目前設定為單一共用教室示範，匿名角色可讀寫共享資料。公開部署前應接入 Supabase Auth，並以教師／學生角色及 workspace ownership policies 取代示範 RLS 政策。
 
