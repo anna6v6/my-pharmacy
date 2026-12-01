@@ -167,7 +167,9 @@ function getBoxMaterials(item: DrugSpec, labelTexture: THREE.Texture): THREE.Mat
 
 export default function DrugBox3D({ item, position }: DrugBox3DProps) {
   const [hovered, setHovered] = useState(false)
-  const isAnyModalOpen = usePharmacyStore((state) => state.isAnyModalOpen)
+  const isAnyModalOpen = usePharmacyStore((state) => Boolean(
+    state.selectedShelfId || state.showTeacherPanel || state.showCart || state.assessmentReport || state.room === 'warehouse',
+  ))
   const [photoTexture, setPhotoTexture] = useState<THREE.Texture | null>(null)
   const labelTexture = useMemo(() => getLabelTexture(item), [item.genericName, item.dosage, item.dosageForm, item.category, item.boxColor])
   const frontTexture = photoTexture ?? labelTexture

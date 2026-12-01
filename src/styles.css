@@ -10,7 +10,7 @@
 @media(max-width:480px){.brand-mark{width:32px;height:32px}.brand strong{font-size:15px}.topbar{height:66px;padding:0 11px}.topbar-right .role-button{font-size:0;width:37px;padding:0;gap:0}.topbar-right .role-button svg:last-child{display:none}.topbar-right .role-button svg:first-child{width:17px}.cart-button{height:36px}.left-hud{top:80px;left:11px}.right-quick{top:80px;right:11px}.quick-button{padding:9px 10px;font-size:9px}.hud-guide{max-width:230px;padding:10px}.hud-guide span{max-width:210px}.bottom-dock{height:58px}.dock-label{padding:0 7px 0 3px}.bottom-dock>button{height:42px;gap:4px;padding:0 6px;font-size:8px}.dock-icon{width:22px;height:22px}.warehouse-panel{top:55%;padding:15px}.warehouse-intro p{max-width:210px}.staging-badge{font-size:0;padding:7px}.staging-badge svg{width:17px}.form-row{gap:7px}.category-field{width:100px}.modal-head h2{font-size:17px}}
 
 /* Keep the 3D Html overlays below all dialogs and give the exam timer a clear HUD treatment. */
-.scrim{z-index:50}
+.scrim{position:fixed;z-index:9999;isolation:isolate}
 .countdown{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:145px;padding:9px 12px;border:1px solid #dceae5;border-radius:10px;background:rgba(255,255,255,.94);box-shadow:0 7px 22px rgba(30,67,58,.08);color:#628177;font-size:10px}
 .countdown strong{color:#2e6f61;font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:1px}
 .countdown.urgent{border-color:#f0c9b7;background:#fff8f4}

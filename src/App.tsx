@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { Boxes, BriefcaseMedical, Check, ChevronDown, ClipboardList, DoorOpen, GraduationCap, PackagePlus, Pencil, Pill, Plus, RotateCcw, ShoppingBasket, Trash2, Truck, X } from 'lucide-react'
 import PharmacyScene from './PharmacyScene'
@@ -21,10 +22,10 @@ function CountdownTimer({ endsAt }: { endsAt: number }) {
 }
 
 function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  return <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}><section className={`modal ${wide ? 'modal-wide' : ''}`}>
+  return createPortal(<div className="scrim z-50" style={{ zIndex: 9999 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}><section className={`modal ${wide ? 'modal-wide' : ''}`}>
     <header className="modal-head"><div><div className="eyebrow">PHARMALAB TRAINING</div><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="關閉"><X size={19} /></button></header>
     <div className="modal-body">{children}</div>
-  </section></div>
+  </section></div>, document.body)
 }
 
 function QtyControl({ value, onChange, max = 99 }: { value: number; onChange: (n: number) => void; max?: number }) {
