@@ -77,7 +77,7 @@ function WarehouseRoom({ shelves }: { shelves: PharmacyShelf[] }) {
       {[0.6, 1.25, 1.9].map((y) => <mesh key={y} position={[0, y, 0.43]}><boxGeometry args={[1.35, 0.08, 0.1]} /><meshStandardMaterial color="#ecf4f0" /></mesh>)}
       {[0, 1, 2].map((j) => <mesh key={j} position={[-0.4 + j * 0.4, 0.9 + (j % 2) * 0.65, 0.5]} castShadow><boxGeometry args={[0.24, 0.32, 0.2]} /><meshStandardMaterial color={['#5da7a0', '#e7a74c', '#6d7dc4'][(i + j) % 3]} /></mesh>)}
     </group>)}
-    <Sign position={[0, 2.6, 2.5]}>教材備貨區 · {shelves.length} 座藥架可上架</Sign>
+    <Sign position={[0, 2.6, 2.5]}>{`教材備貨區 · ${shelves.length} 座藥架可上架`}</Sign>
     <group position={[0, 0, 5.7]} onClick={(e) => { e.stopPropagation(); setRoom('pharmacy') }}>
       <mesh position={[0, 1.2, 0]}><boxGeometry args={[2.3, 2.4, 0.12]} /><meshStandardMaterial color="#71968a" /></mesh><Sign position={[0, 2.55, 0]}>返回藥局</Sign>
       <mesh position={[0, 1.2, 0.12]}><boxGeometry args={[2.4, 2.5, 0.04]} /><meshBasicMaterial transparent opacity={0} /></mesh>
