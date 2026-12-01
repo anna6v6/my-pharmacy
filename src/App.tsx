@@ -256,7 +256,7 @@ function CartPanel() {
   const stagingItem = staging.find((entry) => entry.id === selectedStaging)
   const activePackage = packages.find((pkg) => pkg.id === activePackageId)
   const activePrescription = activePackage?.prescriptions.find((rx) => rx.id === activePrescriptionId)
-  return <Modal title="隨身推車／調劑籃" onClose={() => setCart(false)} wide>
+  return <><Modal title="隨身推車／調劑籃" onClose={() => setCart(false)} wide>
     {mode === 'exam' && <div className="prescription-task">
       <div className="task-heading"><div className="basket-symbol"><ClipboardList size={16}/></div><div><h3>處方調劑任務</h3><small>{activePackage ? `${activePackage.title} · ${activePackage.code}` : '請先到倉庫輸入教材代碼進貨'}</small></div></div>
       {examEndsAt && <CountdownTimer endsAt={examEndsAt}/>}
@@ -267,7 +267,7 @@ function CartPanel() {
     </div>}
     <div className="cart-layout"><div><div className="column-head"><div className="cart-symbol"><Truck size={16} /></div><div><h3>待上架推車</h3><small>前往藥架完成上架</small></div></div><StockRows items={staging} selectedId={selectedStaging} onSelect={setSelectedStaging} kind="推車"/>{stagingItem && <button className="text-button drug-info-link" onClick={() => setEditingStaging(true)}>編輯藥品資訊</button>}</div><div><div className="column-head"><div className="basket-symbol"><ShoppingBasket size={16} /></div><div><h3>調劑籃</h3><small>依處方從藥架拿取藥品</small></div></div><StockRows items={basket} selectedId={selected} onSelect={(id) => { setSelected(id); setQuantity(1) }} kind="調劑籃" />{item && <div className="action-strip"><QtyControl value={quantity} max={item.quantity} onChange={setQuantity}/><button className="button button-light" onClick={() => { returnFromBasket(item.id, quantity); setSelected('') }}><RotateCcw size={15}/>放回待上架推車</button></div>}</div></div>
     {activePrescription && mode === 'exam' && !examSubmitted && <button className="button button-primary assessment-button" onClick={() => completeAssessment()}><Check size={16}/>完成調劑並交付</button>}
-  </Modal>{editingStaging && stagingItem && <DrugEditorModal item={stagingItem} onClose={() => setEditingStaging(false)}/>}
+  </Modal>{editingStaging && stagingItem && <DrugEditorModal item={stagingItem} onClose={() => setEditingStaging(false)}/>}</>
 }
 
 function AssessmentPanel({ report, onClose }: { report: AssessmentReport; onClose: () => void }) {
