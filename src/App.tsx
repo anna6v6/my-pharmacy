@@ -153,23 +153,33 @@ function ShelfPanel() {
   const setSelectedShelf = usePharmacyStore((s) => s.setSelectedShelf)
   const stockShelf = usePharmacyStore((s) => s.stockShelf)
   const takeFromShelf = usePharmacyStore((s) => s.takeFromShelf)
+  const updateDrugPhoto = usePharmacyStore((s) => s.updateDrugPhoto)
   const [selected, setSelected] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [message, setMessage] = useState('')
   const [takeItem, setTakeItem] = useState('')
   const [takeQuantity, setTakeQuantity] = useState(1)
+  const [showDrugInfo, setShowDrugInfo] = useState(false)
+  const [photoStatus, setPhotoStatus] = useState('')
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const stagingChoice = staging.find((item) => item.id === selected)
   const shelfChoice = shelf?.stock.find((item) => item.id === takeItem)
   if (!shelf) return null
-  return <Modal title={`${shelf.label} 藥架管理`} onClose={() => setSelectedShelf(null)} wide>
+  return <><Modal title={`${shelf.label} 藥架管理`} onClose={() => setSelectedShelf(null)} wide>
     <div className="shelf-modal-layout"><div className="shelf-stock-column"><div className="column-head"><span className="section-dot" style={{ background: shelf.category === 'OTC' ? '#59a99b' : '#687ab8' }} /><div><h3>藥架現有藥品</h3><small>{shelf.category === 'OTC' ? '指示／成藥陳列' : '處方藥調劑庫存'}</small></div></div><StockRows items={shelf.stock} selectedId={takeItem} onSelect={(id) => { setTakeItem(id); setTakeQuantity(1); setMessage('') }} kind="藥架"/>
-      {shelfChoice && <div className="action-strip"><QtyControl value={takeQuantity} max={shelfChoice.quantity} onChange={setTakeQuantity} /><button className="button button-light" onClick={() => { takeFromShelf(shelf.id, shelfChoice.id, takeQuantity); setMessage(`已拿取 ${takeQuantity} 件至調劑籃。`); setTakeItem('') }}><ShoppingBasket size={15} />拿取</button></div>}
+      {shelfChoice && <><div className="action-strip"><QtyControl value={takeQuantity} max={shelfChoice.quantity} onChange={setTakeQuantity} /><button className="button button-light" onClick={() => { takeFromShelf(shelf.id, shelfChoice.id, takeQuantity); setMessage(`已拿取 ${takeQuantity} 件至調劑籃。`); setTakeItem('') }}><ShoppingBasket size={15} />拿取</button></div><button className="text-button drug-info-link" onClick={() => { setPhotoStatus(''); setShowDrugInfo(true) }}>查看藥品資訊／補上或更換照片</button></>}
     </div><div className="staging-column"><div className="column-head"><div className="cart-symbol"><Truck size={16} /></div><div><h3>待上架推車</h3><small>選擇藥品與數量</small></div></div><StockRows items={staging} selectedId={selected} onSelect={(id) => { setSelected(id); setQuantity(1); setMessage('') }} kind="推車"/>
       {stagingChoice && <div className="action-strip"><QtyControl value={quantity} max={stagingChoice.quantity} onChange={setQuantity} /><button className="button button-primary" onClick={() => { const result = stockShelf(shelf.id, stagingChoice.id, quantity); setMessage(result === 'ok' ? `已上架 ${quantity} 件 ${drugDisplayName(stagingChoice)}。` : result === 'wrong-category-blocked' ? '分類不符：此藥品不能放在這座藥架。' : '數量不足，請重新選擇。'); if (result === 'ok') setSelected('') }}><Boxes size={15} />上架至此藥架</button></div>}
     </div></div>
     {message && <div className={message.includes('不能') || message.includes('不足') ? 'notice warning' : 'notice success'}>{message}</div>}
     <div className="shelf-footnote"><span>教學規則</span>{shelf.category === 'OTC' ? '此架陳列 OTC 指示藥與成藥。' : '此架放置 RX 處方藥。'} 分類不符時依教師設定提醒或記錄錯誤。</div>
-  </Modal>
+  </Modal>{showDrugInfo && shelfChoice && <Modal title="藥品資訊卡" onClose={() => setShowDrugInfo(false)}>
+    <div className="drug-info-card"><div className="drug-info-photo">{shelfChoice.photoUrl ? <img src={shelfChoice.photoUrl} alt={`${drugDisplayName(shelfChoice)}包裝照片`} /> : <div style={{ background: drugColor(shelfChoice) }}><Pill size={28}/><span>目前使用動態文字標籤</span></div>}</div><div className="drug-info-details"><strong>{drugDisplayName(shelfChoice)}</strong><span>學名：{shelfChoice.genericName}</span><span>劑量／劑型：{shelfChoice.dosage} · {shelfChoice.dosageForm}</span><span>分類：{shelfChoice.category} · 架上 {shelfChoice.quantity} 件</span>{shelfChoice.indications && <span>適應症：{shelfChoice.indications}</span>}</div>
+      <label className="field drug-photo-upload">{uploadingPhoto ? '照片上傳中…' : '補上或更換包裝照片'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploadingPhoto} onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setUploadingPhoto(true); setPhotoStatus(''); void pharmacyService.uploadDrugPhoto(file).then((url) => { updateDrugPhoto(shelfChoice.id, url); setPhotoStatus('已更新。藥架上的藥盒會立即換上新照片。') }).catch((error: Error) => setPhotoStatus(error.message)).finally(() => setUploadingPhoto(false)) }} /></label>
+      {photoStatus && <p className={photoStatus.startsWith('已更新') ? 'inline-success' : 'inline-error'}>{photoStatus}</p>}
+      {shelfChoice.photoUrl && <button className="text-button danger" onClick={() => { updateDrugPhoto(shelfChoice.id, undefined); setPhotoStatus('已移除照片，3D 藥盒已切回文字標籤。') }}>移除照片並使用文字標籤</button>}
+    </div>
+  </Modal>}</>
 }
 
 function CartPanel() {
