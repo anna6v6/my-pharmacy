@@ -127,6 +127,7 @@ export interface InteractionState {
   errorCount: number
   violations: AuditViolation[]
   assessmentReport: AssessmentReport | null
+  catalogDrugs: DrugSpec[]
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -177,4 +178,3 @@ export function createShelves(): PharmacyShelf[] {
   const rxShelves: PharmacyShelf[] = [1, 2, 3, 4, 5].map((n) => makeShelf(`RX-${String(n).padStart(2, '0')}`, 'RX'))
   return [...otcShelves, ...rxShelves]
 }
-
