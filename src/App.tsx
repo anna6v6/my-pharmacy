@@ -1,0 +1,170 @@
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Boxes, BriefcaseMedical, Check, ChevronDown, ClipboardList, DoorOpen, GraduationCap, PackagePlus, Pill, Plus, RotateCcw, ShoppingBasket, Trash2, Truck, X } from 'lucide-react'
+import PharmacyScene from './PharmacyScene'
+import { usePharmacyStore } from './store'
+import type { MedicineCategory, MedicineDefinition, StockEntry, TeachingPackage } from './types'
+
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+
+function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  return <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}><section className={`modal ${wide ? 'modal-wide' : ''}`}>
+    <header className="modal-head"><div><div className="eyebrow">PHARMALAB TRAINING</div><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="關閉"><X size={19} /></button></header>
+    <div className="modal-body">{children}</div>
+  </section></div>
+}
+
+function QtyControl({ value, onChange, max = 99 }: { value: number; onChange: (n: number) => void; max?: number }) {
+  return <div className="qty"><button onClick={() => onChange(Math.max(1, value - 1))}>−</button><input type="number" min={1} max={max} value={value} onChange={(e) => onChange(Math.min(max, Math.max(1, Number(e.target.value) || 1)))} /><button onClick={() => onChange(Math.min(max, value + 1))}>＋</button></div>
+}
+
+function PackageManager() {
+  const packages = usePharmacyStore((s) => s.packages)
+  const addPackage = usePharmacyStore((s) => s.addPackage)
+  const removePackage = usePharmacyStore((s) => s.removePackage)
+  const wrongShelfPolicy = usePharmacyStore((s) => s.wrongShelfPolicy)
+  const setWrongShelfPolicy = usePharmacyStore((s) => s.setWrongShelfPolicy)
+  const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  const [meds, setMeds] = useState<MedicineDefinition[]>([])
+  const [medName, setMedName] = useState('')
+  const [category, setCategory] = useState<MedicineCategory>('OTC')
+  const [quantity, setQuantity] = useState(10)
+  const [color, setColor] = useState('#49a99d')
+  const generateCode = () => setCode(`LESSON-${Math.random().toString(36).slice(2, 6).toUpperCase()}`)
+  const addMedicine = () => {
+    if (!medName.trim()) return
+    setMeds((items) => [...items, { id: newId(), name: medName.trim(), category, quantity, color }])
+    setMedName('')
+  }
+  const savePackage = () => {
+    if (!name.trim() || !code.trim() || !meds.length) return
+    const pkg: TeachingPackage = { id: newId(), name: name.trim(), code: code.trim().toUpperCase(), medicines: meds }
+    addPackage(pkg); setName(''); setCode(''); setMeds([])
+  }
+  return <div className="manager-grid">
+    <div className="manager-editor">
+      <div className="section-title"><div><span className="step">01</span><h3>建立教材包</h3></div><span className="muted">儲存至此瀏覽器</span></div>
+      <div className="form-row"><label className="field grow">教材名稱<input value={name} onChange={(e) => setName(e.target.value)} placeholder="例：基礎感冒用藥練習" /></label></div>
+      <div className="form-row"><label className="field grow">教材代碼<input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="PHARM-101" /></label><button className="button button-light code-button" onClick={generateCode}><RotateCcw size={15} /> 隨機代碼</button></div>
+      <div className="subcard"><div className="subcard-title"><strong>新增藥品</strong><span className="muted">{meds.length} 項已加入</span></div>
+        <div className="form-row"><label className="field grow">藥品名稱<input value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="藥品名稱與規格" /></label><label className="field category-field">分類<select value={category} onChange={(e) => setCategory(e.target.value as MedicineCategory)}><option value="OTC">OTC 成藥</option><option value="RX">RX 處方</option></select></label></div>
+        <div className="form-row align-end"><label className="field small-field">數量<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} /></label><label className="field color-field">盒色<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><button className="button button-light" onClick={addMedicine}><Plus size={16} />加入藥品</button></div>
+        {meds.length > 0 && <div className="draft-meds">{meds.map((m) => <div className="draft-med" key={m.id}><i style={{ background: m.color }} /><span>{m.name}</span><small>{m.category} · {m.quantity} 件</small><button className="text-button danger" onClick={() => setMeds((items) => items.filter((item) => item.id !== m.id))}><X size={14} /></button></div>)}</div>}
+      </div>
+      <div className="policy-row"><div><strong>錯誤區域上架</strong><small>學生把 OTC / RX 放錯藥架時</small></div><select value={wrongShelfPolicy} onChange={(e) => setWrongShelfPolicy(e.target.value as 'block' | 'allow')}><option value="block">阻擋並提醒</option><option value="allow">允許並記錄錯誤</option></select></div>
+      <button className="button button-primary full-button" disabled={!name.trim() || !code.trim() || !meds.length} onClick={savePackage}><Check size={16} />儲存教材包</button>
+    </div>
+    <div className="package-list"><div className="section-title"><div><span className="step">02</span><h3>教材包清單</h3></div><span className="count-pill">{packages.length}</span></div>
+      {packages.map((pkg) => <article className="package-card" key={pkg.id}><div className="package-card-top"><div><span className="code-tag">{pkg.code}</span><h4>{pkg.name}</h4></div><button className="icon-button small-icon danger" onClick={() => removePackage(pkg.id)} aria-label="刪除教材"><Trash2 size={16} /></button></div><div className="package-summary">{pkg.medicines.map((m) => <div key={m.id}><i style={{ background: m.color }} /><span>{m.name}</span><small>{m.category} × {m.quantity}</small></div>)}</div></article>)}
+    </div>
+  </div>
+}
+
+function WarehousePanel() {
+  const packages = usePharmacyStore((s) => s.packages)
+  const importPackage = usePharmacyStore((s) => s.importPackage)
+  const addManualStock = usePharmacyStore((s) => s.addManualStock)
+  const staging = usePharmacyStore((s) => s.staging)
+  const [tab, setTab] = useState<'code' | 'manual'>('code')
+  const [code, setCode] = useState('')
+  const [found, setFound] = useState<TeachingPackage | null>(null)
+  const [error, setError] = useState('')
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState<MedicineCategory>('OTC')
+  const [quantity, setQuantity] = useState(1)
+  const [color, setColor] = useState('#e7a74c')
+  const lookup = () => {
+    const pkg = packages.find((p) => p.code.toUpperCase() === code.trim().toUpperCase())
+    setFound(pkg ?? null); setError(pkg ? '' : '找不到這組教材代碼，請確認輸入內容。')
+  }
+  const confirm = () => { if (found && importPackage(found.code)) { setFound(null); setCode(''); setError('教材包已加入待上架推車。') } }
+  const manualAdd = () => {
+    if (!name.trim()) return
+    addManualStock({ id: newId(), name: name.trim(), category, quantity, color }); setName(''); setError('藥品已加入待上架推車。')
+  }
+  return <div className="warehouse-panel">
+    <div className="warehouse-intro"><div className="warehouse-icon"><Boxes size={21} /></div><div><h3>藥品倉庫</h3><p>輸入教材代碼整批備貨，或自行新增藥品到待上架推車。</p></div><div className="staging-badge"><Truck size={16} /> 推車 {staging.reduce((sum, m) => sum + m.quantity, 0)} 件</div></div>
+    <div className="tabs"><button className={tab === 'code' ? 'active' : ''} onClick={() => { setTab('code'); setError('') }}><ClipboardList size={15} />教材代碼進貨</button><button className={tab === 'manual' ? 'active' : ''} onClick={() => { setTab('manual'); setError('') }}><PackagePlus size={15} />手動新增</button></div>
+    {tab === 'code' ? <div className="tab-content"><label className="field">教材代碼<div className="inline-input"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && lookup()} placeholder="輸入 PHARM-101" /><button className="button button-primary" onClick={lookup}>查詢教材</button></div></label>
+      {found && <div className="found-package"><div className="found-head"><div><span className="code-tag">{found.code}</span><h4>{found.name}</h4></div><span className="success-tag"><Check size={13} />教材有效</span></div>{found.medicines.map((m) => <div className="found-med" key={m.id}><i style={{ background: m.color }} /><span>{m.name}</span><span className={`type-tag ${m.category.toLowerCase()}`}>{m.category}</span><strong>{m.quantity} 件</strong></div>)}<button className="button button-primary full-button" onClick={confirm}><Truck size={16} />確認整批進貨</button></div>}
+      {error && <p className={found || error.includes('已加入') ? 'inline-success' : 'inline-error'}>{error}</p>}
+      {!found && !error && <div className="hint-box">試試預設教材代碼：<button className="text-button" onClick={() => setCode('PHARM-101')}>PHARM-101</button><button className="text-button" onClick={() => setCode('COLD-2026')}>COLD-2026</button></div>}
+    </div> : <div className="tab-content"><div className="form-row"><label className="field grow">藥品名稱<input value={name} onChange={(e) => setName(e.target.value)} placeholder="輸入藥品名稱與規格" /></label><label className="field category-field">分類<select value={category} onChange={(e) => setCategory(e.target.value as MedicineCategory)}><option value="OTC">OTC 成藥</option><option value="RX">RX 處方</option></select></label></div><div className="form-row align-end"><label className="field small-field">數量<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} /></label><label className="field color-field">盒色<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><button className="button button-primary" onClick={manualAdd}><Plus size={16} />新增進貨</button></div>{error && <p className="inline-success">{error}</p>}</div>}
+  </div>
+}
+
+function StockRows({ items, selectedId, onSelect, kind }: { items: StockEntry[]; selectedId: string; onSelect: (id: string) => void; kind: string }) {
+  if (!items.length) return <div className="empty-state"><Pill size={22} /><span>{kind}目前沒有藥品</span></div>
+  return <div className="stock-rows">{items.map((item) => <button className={`stock-row ${selectedId === item.id ? 'selected' : ''}`} key={item.id} onClick={() => onSelect(item.id)}><i style={{ background: item.color }} /><span className="stock-name">{item.name}<small>{item.category}</small></span><b>×{item.quantity}</b></button>)}</div>
+}
+
+function ShelfPanel() {
+  const selectedShelfId = usePharmacyStore((s) => s.selectedShelfId)
+  const shelves = usePharmacyStore((s) => s.shelves)
+  const staging = usePharmacyStore((s) => s.staging)
+  const shelf = shelves.find((s) => s.id === selectedShelfId)
+  const setSelectedShelf = usePharmacyStore((s) => s.setSelectedShelf)
+  const stockShelf = usePharmacyStore((s) => s.stockShelf)
+  const takeFromShelf = usePharmacyStore((s) => s.takeFromShelf)
+  const [selected, setSelected] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const [message, setMessage] = useState('')
+  const [takeItem, setTakeItem] = useState('')
+  const [takeQuantity, setTakeQuantity] = useState(1)
+  const stagingChoice = staging.find((item) => item.id === selected)
+  const shelfChoice = shelf?.stock.find((item) => item.id === takeItem)
+  if (!shelf) return null
+  return <Modal title={`${shelf.label} 藥架管理`} onClose={() => setSelectedShelf(null)} wide>
+    <div className="shelf-modal-layout"><div className="shelf-stock-column"><div className="column-head"><span className="section-dot" style={{ background: shelf.category === 'OTC' ? '#59a99b' : '#687ab8' }} /><div><h3>藥架現有藥品</h3><small>{shelf.category === 'OTC' ? '指示／成藥陳列' : '處方藥調劑庫存'}</small></div></div><StockRows items={shelf.stock} selectedId={takeItem} onSelect={(id) => { setTakeItem(id); setTakeQuantity(1); setMessage('') }} kind="藥架"/>
+      {shelfChoice && <div className="action-strip"><QtyControl value={takeQuantity} max={shelfChoice.quantity} onChange={setTakeQuantity} /><button className="button button-light" onClick={() => { takeFromShelf(shelf.id, shelfChoice.id, takeQuantity); setMessage(`已拿取 ${takeQuantity} 件至調劑籃。`); setTakeItem('') }}><ShoppingBasket size={15} />拿取</button></div>}
+    </div><div className="staging-column"><div className="column-head"><div className="cart-symbol"><Truck size={16} /></div><div><h3>待上架推車</h3><small>選擇藥品與數量</small></div></div><StockRows items={staging} selectedId={selected} onSelect={(id) => { setSelected(id); setQuantity(1); setMessage('') }} kind="推車"/>
+      {stagingChoice && <div className="action-strip"><QtyControl value={quantity} max={stagingChoice.quantity} onChange={setQuantity} /><button className="button button-primary" onClick={() => { const result = stockShelf(shelf.id, stagingChoice.id, quantity); setMessage(result === 'ok' ? `已上架 ${quantity} 件 ${stagingChoice.name}。` : result === 'wrong-category-blocked' ? '分類不符：此藥品不能放在這座藥架。' : '數量不足，請重新選擇。'); if (result === 'ok') setSelected('') }}><Boxes size={15} />上架至此藥架</button></div>}
+    </div></div>
+    {message && <div className={message.includes('不能') || message.includes('不足') ? 'notice warning' : 'notice success'}>{message}</div>}
+    <div className="shelf-footnote"><span>教學規則</span>{shelf.category === 'OTC' ? '此架陳列 OTC 指示藥與成藥。' : '此架放置 RX 處方藥。'} 分類不符時依教師設定提醒或記錄錯誤。</div>
+  </Modal>
+}
+
+function CartPanel() {
+  const staging = usePharmacyStore((s) => s.staging)
+  const basket = usePharmacyStore((s) => s.basket)
+  const returnFromBasket = usePharmacyStore((s) => s.returnFromBasket)
+  const setCart = usePharmacyStore((s) => s.setCart)
+  const [selected, setSelected] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const item = basket.find((m) => m.id === selected)
+  return <Modal title="隨身推車／調劑籃" onClose={() => setCart(false)} wide><div className="cart-layout"><div><div className="column-head"><div className="cart-symbol"><Truck size={16} /></div><div><h3>待上架推車</h3><small>前往藥架完成上架</small></div></div><StockRows items={staging} selectedId="" onSelect={() => {}} kind="推車" /></div><div><div className="column-head"><div className="basket-symbol"><ShoppingBasket size={16} /></div><div><h3>調劑籃</h3><small>從藥架拿取的藥品</small></div></div><StockRows items={basket} selectedId={selected} onSelect={(id) => { setSelected(id); setQuantity(1) }} kind="調劑籃" />{item && <div className="action-strip"><QtyControl value={quantity} max={item.quantity} onChange={setQuantity}/><button className="button button-light" onClick={() => { returnFromBasket(item.id, quantity); setSelected('') }}><RotateCcw size={15}/>放回待上架推車</button></div>}</div></div></Modal>
+}
+
+export default function App() {
+  const mode = usePharmacyStore((s) => s.mode)
+  const room = usePharmacyStore((s) => s.room)
+  const selectedShelfId = usePharmacyStore((s) => s.selectedShelfId)
+  const showTeacherPanel = usePharmacyStore((s) => s.showTeacherPanel)
+  const showCart = usePharmacyStore((s) => s.showCart)
+  const staging = usePharmacyStore((s) => s.staging)
+  const basket = usePharmacyStore((s) => s.basket)
+  const errorCount = usePharmacyStore((s) => s.errorCount)
+  const setMode = usePharmacyStore((s) => s.setMode)
+  const setRoom = usePharmacyStore((s) => s.setRoom)
+  const setCart = usePharmacyStore((s) => s.setCart)
+  const setTeacherPanel = usePharmacyStore((s) => s.setTeacherPanel)
+  const [teleport, setTeleport] = useState<[number, number, number] | null>(null)
+  const totalStaging = useMemo(() => staging.reduce((sum, item) => sum + item.quantity, 0), [staging])
+  const jump = (point: [number, number, number]) => { if (room === 'warehouse' && point[0] !== 14) setRoom('pharmacy'); setTeleport(point) }
+  return <main className="app-shell">
+    <div className="scene-layer"><PharmacyScene teleport={teleport}/></div>
+    <div className="topbar"><div className="brand"><div className="brand-mark"><BriefcaseMedical size={19}/></div><div><strong>Pharma<span>Lab</span></strong><small>3D 模擬藥局教學系統</small></div></div>
+      <div className="topbar-right"><div className={`role-indicator ${mode}`}><span/>{mode === 'teacher' ? '管理端' : '操作端'}</div><button className="button role-button" onClick={() => { const next = mode === 'teacher' ? 'student' : 'teacher'; setMode(next); setTeacherPanel(next === 'teacher') }}>{mode === 'teacher' ? <GraduationCap size={16}/> : <BriefcaseMedical size={16}/>}切換{mode === 'teacher' ? '操作端' : '管理端'}<ChevronDown size={14}/></button><button className="button cart-button" onClick={() => setCart(true)}><ShoppingBasket size={16}/><span>推車／調劑籃</span><b>{totalStaging + basket.reduce((sum, item) => sum + item.quantity, 0)}</b></button></div>
+    </div>
+    <div className="left-hud"><div className="location-pill"><span className="location-pulse"/>{room === 'warehouse' ? '藥品倉庫' : '大廳 OTC 區'}</div><div className="hud-guide"><strong>{room === 'warehouse' ? '倉庫備貨區' : '歡迎來到教學藥局'}</strong><span>{room === 'warehouse' ? '走近倉庫門點擊，或開啟倉庫作業面板' : 'WASD 移動 · 滑鼠拖曳旋轉 · 點擊藥架進行操作'}</span></div>{errorCount > 0 && <div className="score-chip">教學錯誤 <b>{errorCount}</b></div>}</div>
+    <div className="right-quick"><button className="quick-button warehouse-shortcut" onClick={() => setRoom(room === 'warehouse' ? 'pharmacy' : 'warehouse')}><DoorOpen size={16}/>{room === 'warehouse' ? '返回藥局' : '進入倉庫'}<span>↗</span></button></div>
+    <div className="bottom-dock"><div className="dock-label"><span>快速移動</span><small>QUICK VIEW</small></div><button onClick={() => jump([0, 3.8, 9.5])}><span className="dock-icon entry-icon">⌂</span>入口視角</button><button onClick={() => jump([-5, 3.4, 4.6])}><span className="dock-icon otc-icon"><Pill size={15}/></span>OTC 區</button><button onClick={() => jump([0, 3.8, -3])}><span className="dock-icon rx-icon"><ClipboardList size={14}/></span>處方區</button><button onClick={() => { setRoom('warehouse'); setTeleport([0, 3.8, 9]) }}><span className="dock-icon warehouse-icon"><Boxes size={14}/></span>倉庫門口</button><div className="dock-spacer"/><span className="movement-tip"><span className="keycap">W</span><span className="keycap">A</span><span className="keycap">S</span><span className="keycap">D</span> 移動</span></div>
+    <div className="scene-caption"><span className="caption-dot"/>3D INTERACTIVE LEARNING SPACE</div>
+    {showTeacherPanel && <Modal title="教師後台管理" onClose={() => setTeacherPanel(false)} wide><PackageManager/></Modal>}
+    {room === 'warehouse' && !showTeacherPanel && !showCart && !selectedShelfId && <div className="warehouse-action-card"><WarehousePanel/></div>}
+    {selectedShelfId && <ShelfPanel/>}{showCart && <CartPanel/>}
+  </main>
+}
+
