@@ -19,6 +19,7 @@ export interface PharmacyWorkspaceSnapshot {
   assessmentReport: AssessmentReport | null
   assessmentRecords: AssessmentRecord[]
   masterDrugs: StockEntry[]
+  catalogDrugs: StockEntry[]
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -49,13 +50,14 @@ function localRead(): PharmacyWorkspaceSnapshot | null {
     const stock = shelf.stock.map((item, index) => ({ ...item, quantity: UNLIMITED_QUANTITY, slotIndex: item.slotIndex ?? index }))
     return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((item) => item.slotIndex === index)?.id ?? null })) }
   })
-  const staging = (legacy.staging ?? []).map((item) => ({ ...item, quantity: UNLIMITED_QUANTITY }))
+  const catalogDrugs = (legacy.catalogDrugs ?? legacy.staging ?? []).map((item) => ({ ...item, quantity: UNLIMITED_QUANTITY }))
+  const staging = catalogDrugs
   const masterSource = [
     ...(legacy.masterDrugs ?? []), ...(legacy.drugCatalog ?? []), ...(legacy.packages ?? []).flatMap((pkg) => pkg.stockList),
-    ...staging, ...shelves.flatMap((shelf) => shelf.stock), ...(legacy.basket ?? []),
+    ...catalogDrugs, ...shelves.flatMap((shelf) => shelf.stock), ...(legacy.basket ?? []),
   ]
   const masterDrugs = Array.from(new Map(masterSource.map((drug) => [drug.id, { ...drug, quantity: UNLIMITED_QUANTITY }])).values())
-  return { ...legacy, packages: legacy.packages ?? DEFAULT_PACKAGES, masterDrugs, staging, shelves } as PharmacyWorkspaceSnapshot
+  return { ...legacy, packages: legacy.packages ?? DEFAULT_PACKAGES, masterDrugs, catalogDrugs, staging, shelves } as PharmacyWorkspaceSnapshot
 }
 
 function localWrite(snapshot: PharmacyWorkspaceSnapshot): void {
@@ -131,10 +133,11 @@ export const pharmacyService = {
       const stock = shelf.stock.map((item, index) => ({ ...item, quantity: UNLIMITED_QUANTITY, slotIndex: Number.isInteger(item.slotIndex) && item.slotIndex! >= 0 && item.slotIndex! < 12 ? item.slotIndex : index }))
       return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((item) => item.slotIndex === index)?.id ?? null })) }
     })
-    const staging = (raw?.staging ?? []).map((drug) => ({ ...drug, quantity: UNLIMITED_QUANTITY }))
+    const catalogDrugs = (raw?.catalogDrugs ?? raw?.staging ?? []).map((drug) => ({ ...drug, quantity: UNLIMITED_QUANTITY }))
+    const staging = catalogDrugs
     const masterSource = [
       ...(raw?.masterDrugs ?? []), ...(raw?.drugCatalog ?? []), ...packages.flatMap((pkg) => pkg.stockList),
-      ...staging, ...shelves.flatMap((shelf) => shelf.stock), ...(raw?.basket ?? []),
+      ...catalogDrugs, ...shelves.flatMap((shelf) => shelf.stock), ...(raw?.basket ?? []),
     ]
     const masterDrugs = Array.from(new Map(masterSource.map((drug) => [drug.id, { ...drug, quantity: UNLIMITED_QUANTITY }])).values())
     return {
@@ -153,6 +156,7 @@ export const pharmacyService = {
       assessmentReport: raw?.assessmentReport ?? null,
       assessmentRecords: raw?.assessmentRecords ?? (recordsResult.data ?? []).map((row) => row.record as AssessmentRecord),
       masterDrugs,
+      catalogDrugs,
       staging,
       basket: raw?.basket ?? [],
       shelves,
@@ -165,6 +169,7 @@ export const pharmacyService = {
     const allDrugs = [
       ...snapshot.packages.flatMap((pkg) => pkg.stockList),
       ...snapshot.masterDrugs,
+      ...snapshot.catalogDrugs,
       ...snapshot.shelves.flatMap((shelf) => shelf.stock),
       ...snapshot.staging,
       ...snapshot.basket,
@@ -243,6 +248,7 @@ export const pharmacyService = {
       assessmentReport: snapshot.assessmentReport,
       assessmentRecords: snapshot.assessmentRecords,
       staging: snapshot.staging,
+      catalogDrugs: snapshot.catalogDrugs,
       basket: snapshot.basket,
       shelves: snapshot.shelves,
     }
@@ -298,4 +304,3 @@ export const pharmacyService = {
     return urlData.publicUrl
   },
 }
-
