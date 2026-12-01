@@ -1,0 +1,43 @@
+.prescription-editor{margin-top:12px}
+.prescription-draft,.prescription-saved{margin-top:7px;padding:8px 9px;border-radius:7px;background:#fff;display:flex;flex-direction:column;gap:4px}
+.prescription-draft>div,.prescription-saved{font-size:9px;color:#60776f}
+.prescription-draft small,.prescription-saved small{font-size:8px;color:#94a49d}
+.package-prescription-count{display:flex;align-items:center;gap:6px;margin-top:10px;color:#679284;font-size:9px}
+.prescription-task{padding:13px;margin-bottom:15px;border:1px solid #e4eee9;border-radius:12px;background:#f7faf8}
+.task-heading{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.task-heading h3{margin:0;color:#49675e;font-size:11px}
+.task-heading small{display:block;margin-top:3px;color:#98a8a1;font-size:9px}
+.prescription-select{margin-bottom:11px}
+.rx-detail{padding:11px 12px;border:1px solid #e8efeb;border-radius:9px;background:#fff}
+.patient-line{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid #edf2ef;color:#587269;font-size:10px}
+.patient-line em{margin-left:auto;color:#81968e;font-style:normal}
+.patient-line>span{color:#9caaa5}
+.rx-items>div{display:flex;align-items:center;gap:10px;padding-top:9px;color:#60776f;font-size:9px}
+.rx-items>div>span:first-child{min-width:135px;font-weight:600}
+.rx-items small{display:block;margin-top:3px;color:#a1afa9;font-size:8px}
+.rx-items .dosage{flex:1;color:#85968f}
+.rx-items b{font-size:9px;white-space:nowrap}
+.no-prescription{padding:12px;border-radius:8px;background:#fff;color:#8d9e97;font-size:10px}
+.assessment-button{width:100%;height:42px;margin-top:14px}
+.score-summary{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:6px;padding:20px 12px 17px;background:linear-gradient(135deg,#edf7f2,#f8fbf9);border-radius:13px}
+.score-summary strong{font-size:42px;line-height:1;color:#448e79;letter-spacing:-2px}
+.score-summary>span{color:#9aaca4;font-size:13px}
+.score-summary small{flex-basis:100%;text-align:center;margin-top:5px;color:#789189;font-size:10px}
+.score-breakdown{padding:13px 2px;display:flex;flex-direction:column;gap:12px}
+.score-breakdown>div{display:grid;grid-template-columns:120px 1fr 45px;align-items:center;gap:9px;color:#6d8179;font-size:9px}
+.score-breakdown b{text-align:right;color:#4f7568}
+.score-breakdown b small{color:#a0afa9;font-weight:400}
+.score-track{height:6px;background:#edf2ef;border-radius:8px;overflow:hidden}
+.score-track i{display:block;height:100%;background:#62aa93;border-radius:8px}
+.feedback-box{padding:12px;border-radius:9px;background:#fff6ef;color:#986b4c}
+.feedback-box h3,.audit-list h3{margin:0 0 8px;font-size:10px}
+.feedback-box p{margin:5px 0;font-size:9px;line-height:1.5}
+.audit-list{margin-top:14px;padding-top:12px;border-top:1px solid #eaf0ed}
+.audit-list h3{display:flex;justify-content:space-between;color:#536e64}
+.audit-list h3 span{font-size:8px;color:#a17b62;font-weight:400}
+.audit-row{display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid #f0f4f2;color:#758880;font-size:8px}
+.audit-row b{margin-left:auto;color:#b6745d;white-space:nowrap}
+.audit-state{padding:3px 5px;border-radius:4px;background:#fff0e9;color:#b66e51;white-space:nowrap}
+.audit-state.resolved{background:#edf6f0;color:#589378}
+@media(max-width:600px){.rx-items>div{flex-wrap:wrap}.rx-items>div>span:first-child{min-width:100%}.rx-items .dosage{flex:1}.score-breakdown>div{grid-template-columns:94px 1fr 38px}.patient-line em{font-size:8px}}
+
