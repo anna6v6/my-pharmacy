@@ -24,6 +24,7 @@ interface PharmacyStore {
   assessmentReport: AssessmentReport | null
   assessmentRecords: AssessmentRecord[]
   staging: StockEntry[]
+  drugCatalog: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
   setMode: (mode: UserMode) => void
@@ -41,7 +42,7 @@ interface PharmacyStore {
   addManualStock: (item: MedicineDefinition) => void
   updateDrugInfo: (medicineId: string, updates: DrugEdit) => void
   updateDrugPhoto: (medicineId: string, photoUrl: string | undefined) => void
-  stockShelf: (shelfId: string, medicineId: string, quantity: number) => 'ok' | 'wrong-category-blocked' | 'missing-stock'
+  stockShelf: (shelfId: string, medicineId: string, quantity: number, slotIndex: number) => 'ok' | 'wrong-category-blocked' | 'missing-stock' | 'slot-occupied' | 'no-free-slot'
   takeFromShelf: (shelfId: string, medicineId: string, quantity: number) => void
   returnFromBasket: (medicineId: string, quantity: number) => void
   setActivePrescription: (id: string) => void
@@ -78,7 +79,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
   showTeacherPanel: false, showCart: false, isAnyModalOpen: false,
   examEndsAt: null, examStartedAt: null, examSubmitted: false,
   wrongShelfPolicy: 'block', errorCount: 0, violations: [], assessmentReport: null, assessmentRecords: [],
-  staging: [], basket: [], shelves: createShelves(),
+  staging: [], drugCatalog: DEFAULT_PACKAGES.flatMap((pkg) => pkg.stockList.map((drug) => ({ ...drug }))), basket: [], shelves: createShelves(),
   setMode: (mode) => set((state) => ({
     mode,
     showTeacherPanel: mode === 'management' && state.showTeacherPanel,
@@ -104,6 +105,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     const firstPrescription = pkg.prescriptions[0]
     const startsExam = state.mode === 'exam' && Boolean(firstPrescription)
     set((current) => ({
+      drugCatalog: pkg.stockList.reduce((all, item) => addQuantity(all, { ...item, quantity: 0 }), current.drugCatalog),
       staging: startsExam ? pkg.stockList.map((drug) => ({ ...drug })) : pkg.stockList.reduce((all, item) => addQuantity(all, { ...item }), current.staging),
       shelves: startsExam ? createShelves() : current.shelves,
       basket: startsExam ? [] : current.basket,
@@ -115,11 +117,12 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     }))
     return true
   },
-  addManualStock: (item) => set((state) => state.examSubmitted ? state : ({ staging: addQuantity(state.staging, { ...item }) })),
+  addManualStock: (item) => set((state) => state.examSubmitted ? state : ({ staging: addQuantity(state.staging, { ...item }), drugCatalog: addQuantity(state.drugCatalog, { ...item, quantity: 0 }) })),
   updateDrugInfo: (medicineId, updates) => set((state) => {
     const updateDrug = (drug: StockEntry): StockEntry => drug.id === medicineId ? { ...drug, ...updates } : drug
     return {
       packages: state.packages.map((pkg) => ({ ...pkg, stockList: pkg.stockList.map(updateDrug) })),
+      drugCatalog: state.drugCatalog.map(updateDrug),
       shelves: state.shelves.map((shelf) => ({ ...shelf, stock: shelf.stock.map(updateDrug) })),
       staging: state.staging.map(updateDrug), basket: state.basket.map(updateDrug),
     }
@@ -129,12 +132,15 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     if (!drug) return
     get().updateDrugInfo(medicineId, { genericName: drug.genericName, dosage: drug.dosage, dosageForm: drug.dosageForm, photoUrl })
   },
-  stockShelf: (shelfId, medicineId, quantity) => {
+  stockShelf: (shelfId, medicineId, quantity, requestedSlot) => {
     const state = get()
     if (state.examSubmitted) return 'missing-stock'
     const shelf = state.shelves.find((item) => item.id === shelfId)
     const item = state.staging.find((entry) => entry.id === medicineId)
     if (!shelf || !item || quantity < 1 || quantity > item.quantity) return 'missing-stock'
+    const existing = shelf.stock.find((entry) => entry.id === medicineId)
+    const slotIndex = existing?.slotIndex ?? requestedSlot
+    if (!existing && (shelf.stock.some((entry) => entry.slotIndex === requestedSlot) || requestedSlot < 0 || requestedSlot > 11)) return 'slot-occupied'
     if (shelf.category !== item.category && state.mode === 'management' && state.wrongShelfPolicy === 'block') return 'wrong-category-blocked'
     const misplaced = shelf.category !== item.category
     const violation: AuditViolation | null = misplaced ? {
@@ -144,7 +150,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     } : null
     set((current) => ({
       staging: current.staging.map((entry) => entry.id === medicineId ? { ...entry, quantity: entry.quantity - quantity } : entry).filter((entry) => entry.quantity > 0),
-      shelves: current.shelves.map((entry) => entry.id === shelfId ? { ...entry, stock: addQuantity(entry.stock, { ...item, quantity }) } : entry),
+      shelves: current.shelves.map((entry) => entry.id === shelfId ? { ...entry, stock: addQuantity(entry.stock, { ...item, slotIndex, quantity }), slots: (entry.slots ?? Array.from({ length: 12 }, (_, index) => ({ index, itemId: null }))).map((slot) => slot.index === slotIndex ? { ...slot, itemId: medicineId } : slot) } : entry),
       errorCount: misplaced ? current.errorCount + 1 : current.errorCount,
       violations: violation ? [...current.violations, violation] : current.violations,
     }))
@@ -157,7 +163,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     if (!shelf || !item || quantity < 1 || quantity > item.quantity) return state
     const remaining = item.quantity - quantity
     return {
-      shelves: state.shelves.map((entry) => entry.id === shelfId ? { ...entry, stock: entry.stock.map((stock) => stock.id === medicineId ? { ...stock, quantity: stock.quantity - quantity } : stock).filter((stock) => stock.quantity > 0) } : entry),
+      shelves: state.shelves.map((entry) => entry.id === shelfId ? { ...entry, stock: entry.stock.map((stock) => stock.id === medicineId ? { ...stock, quantity: stock.quantity - quantity } : stock).filter((stock) => stock.quantity > 0), slots: remaining === 0 ? (entry.slots ?? []).map((slot) => slot.itemId === medicineId ? { ...slot, itemId: null } : slot) : entry.slots } : entry),
       basket: addQuantity(state.basket, { ...item, quantity }),
       violations: remaining === 0 ? state.violations.map((violation) => violation.shelfId === shelfId && violation.drugName === drugDisplayName(item) ? { ...violation, isResolved: true } : violation) : state.violations,
     }
@@ -194,7 +200,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
   clearAssessment: () => set((state) => ({ assessmentReport: null, isAnyModalOpen: state.room === 'warehouse' || Boolean(state.selectedShelfId) || state.showTeacherPanel || state.showCart })),
 }), {
   name: 'pharmalab-state',
-  version: 4,
+  version: 5,
   migrate: (persisted, _version) => {
     const old = persisted as Omit<Partial<PharmacyStore>, 'packages'> & { mode?: string; packages?: Array<Partial<TeachingPackage> & { name?: string; medicines?: unknown[] }> }
     const sourcePackages: Array<Partial<TeachingPackage> & { name?: string; medicines?: unknown[] }> = old.packages ?? DEFAULT_PACKAGES
@@ -215,7 +221,11 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     const legacyMode: UserMode = old.mode === 'exam' ? 'exam' : 'management'
     return {
       ...old, mode: legacyMode, packages,
-      shelves: (old.shelves ?? createShelves()).map((shelf) => ({ ...shelf, stock: normalizeStock(shelf.stock) })),
+      shelves: (old.shelves ?? createShelves()).map((shelf) => {
+        const stock = normalizeStock(shelf.stock).map((entry, index) => ({ ...entry, slotIndex: entry.slotIndex ?? index }))
+        return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((entry) => entry.slotIndex === index)?.id ?? null })) }
+      }),
+      drugCatalog: (old.drugCatalog ?? sourcePackages.flatMap((pkg) => pkg.stockList ?? [])).map((drug, index) => normalizeDrug(drug, 5000 + index)),
       staging: normalizeStock(old.staging), basket: normalizeStock(old.basket),
       violations: old.violations ?? [], assessmentReport: old.assessmentReport ?? null,
       assessmentRecords: old.assessmentRecords ?? [], activePackageId: old.activePackageId ?? null,
