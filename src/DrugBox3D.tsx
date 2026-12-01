@@ -36,6 +36,21 @@ function acquirePhotoTexture(url: string): { promise: Promise<THREE.Texture>; re
       }
       texture.colorSpace = THREE.SRGBColorSpace
       texture.anisotropy = 4
+      texture.wrapS = THREE.ClampToEdgeWrapping
+      texture.wrapT = THREE.ClampToEdgeWrapping
+      const image = texture.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+      const imageWidth = image.naturalWidth || image.width || 1
+      const imageHeight = image.naturalHeight || image.height || 1
+      const faceAspect = 0.25 / 0.28
+      const imageAspect = imageWidth / imageHeight
+      if (imageAspect > faceAspect) {
+        texture.repeat.x = faceAspect / imageAspect
+        texture.offset.x = (1 - texture.repeat.x) / 2
+      } else {
+        texture.repeat.y = imageAspect / faceAspect
+        texture.offset.y = (1 - texture.repeat.y) / 2
+      }
+      texture.needsUpdate = true
       entry.texture = texture
       resolveLoad(texture)
     }, undefined, (error) => {
@@ -195,4 +210,3 @@ export default function DrugBox3D({ item, position }: DrugBox3DProps) {
     {hovered && !isAnyModalOpen && <Html position={[0, 0.24, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}><span className="product-tip-visible"><strong>{drugDisplayName(item)}</strong><small>{drugBrandSubtitle(item)} · ∞ 常駐供應</small></span></Html>}
   </mesh>
 }
-
