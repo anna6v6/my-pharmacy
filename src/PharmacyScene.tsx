@@ -7,7 +7,9 @@ import { usePharmacyStore } from './store'
 import { type PharmacyShelf } from './types/pharmacy'
 
 function Sign({ position, children, color = '#eefaf8' }: { position: [number, number, number]; children: string; color?: string }) {
-  const isAnyModalOpen = usePharmacyStore((state) => state.isAnyModalOpen)
+  const isAnyModalOpen = usePharmacyStore((state) => Boolean(
+    state.selectedShelfId || state.showTeacherPanel || state.showCart || state.assessmentReport || state.room === 'warehouse',
+  ))
   if (isAnyModalOpen) return null
   return <Html position={position} center distanceFactor={13} transform zIndexRange={[10, 0]}><div className="world-sign" style={{ background: color }}>{children}</div></Html>
 }
@@ -47,9 +49,6 @@ function PharmacyRoom({ shelves }: { shelves: PharmacyShelf[] }) {
     <mesh position={[0, 2.5, -7]} receiveShadow><boxGeometry args={[16, 5, 0.2]} /><meshStandardMaterial color="#f7faf8" /></mesh>
     <mesh position={[-8, 2.5, 0]} receiveShadow><boxGeometry args={[0.2, 5, 14]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
     <mesh position={[8, 2.5, 0]} receiveShadow><boxGeometry args={[0.2, 5, 14]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
-    <mesh position={[-5.6, 2.5, 7]}><boxGeometry args={[4.8, 5, 0.2]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
-    <mesh position={[5.6, 2.5, 7]}><boxGeometry args={[4.8, 5, 0.2]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
-    <mesh position={[0, 1.35, 6.96]}><boxGeometry args={[6.2, 2.7, 0.12]} /><meshStandardMaterial color="#bfe3dc" transparent opacity={0.35} /></mesh>
     <Sign position={[0, 3.4, 6.8]}>PHARMACY</Sign>
     {otc.map((s, i) => <Shelf3D key={s.id} shelf={s} position={[i < 2 ? -5.1 : 5.1, 0, i % 2 ? 2.7 : 0.4]} onOpen={() => setSelectedShelf(s.id)} />)}
     {rx.map((s, i) => <Shelf3D key={s.id} shelf={s} position={[-5.4 + i * 2.7, 0, -5.8]} onOpen={() => setSelectedShelf(s.id)} />)}
