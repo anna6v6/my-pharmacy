@@ -196,7 +196,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
   name: 'pharmalab-state',
   version: 4,
   migrate: (persisted, _version) => {
-    const old = persisted as Partial<PharmacyStore> & { mode?: string; packages?: Array<TeachingPackage & { name?: string; medicines?: unknown[] }> }
+    const old = persisted as Omit<Partial<PharmacyStore>, 'packages'> & { mode?: string; packages?: Array<Partial<TeachingPackage> & { name?: string; medicines?: unknown[] }> }
     const packages: TeachingPackage[] = (old.packages ?? DEFAULT_PACKAGES).map((pkg, pkgIndex) => {
       const defaultPkg = DEFAULT_PACKAGES.find((entry) => entry.code === pkg.code)
       const stockList = (pkg.stockList ?? pkg.medicines ?? defaultPkg?.stockList ?? []).map((drug, index) => normalizeDrug(drug, pkgIndex * 100 + index))
