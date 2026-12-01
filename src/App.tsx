@@ -132,10 +132,17 @@ function WarehousePanel({ onError }: { onError: (message: string) => void }) {
   const importPackage = usePharmacyStore((s) => s.importPackage)
   const addManualStock = usePharmacyStore((s) => s.addManualStock)
   const staging = usePharmacyStore((s) => s.staging)
-  const [tab, setTab] = useState<'code' | 'manual'>('code')
+  const shelves = usePharmacyStore((s) => s.shelves)
+  const basket = usePharmacyStore((s) => s.basket)
+  const mode = usePharmacyStore((s) => s.mode)
+  const setCart = usePharmacyStore((s) => s.setCart)
+  const [tab, setTab] = useState<'code' | 'manual' | 'edit'>('code')
   const [code, setCode] = useState('')
   const [found, setFound] = useState<TeachingPackage | null>(null)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<'all' | MedicineCategory>('all')
+  const [editingDrugId, setEditingDrugId] = useState<string | null>(null)
   const [genericName, setGenericName] = useState('')
   const [dosage, setDosage] = useState('')
   const [dosageForm, setDosageForm] = useState('')
@@ -147,24 +154,51 @@ function WarehousePanel({ onError }: { onError: (message: string) => void }) {
   const [category, setCategory] = useState<MedicineCategory>('OTC')
   const [quantity, setQuantity] = useState(1)
   const [color, setColor] = useState('#e7a74c')
+  const inventory = useMemo(() => {
+    const grouped = new Map<string, { item: StockEntry; locations: Array<{ label: string; quantity: number }>; totalQuantity: number }>()
+    const addLocation = (item: StockEntry, label: string) => {
+      const row = grouped.get(item.id) ?? { item, locations: [], totalQuantity: 0 }
+      row.locations.push({ label, quantity: item.quantity })
+      row.totalQuantity += item.quantity
+      grouped.set(item.id, row)
+    }
+    staging.forEach((item) => addLocation(item, '待上架推車'))
+    shelves.forEach((shelf) => shelf.stock.forEach((item) => addLocation(item, shelf.label)))
+    basket.forEach((item) => addLocation(item, '調劑籃'))
+    return Array.from(grouped.values())
+  }, [staging, shelves, basket])
+  const visibleInventory = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase()
+    return inventory.filter(({ item, locations }) => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
+      if (!query) return true
+      const searchable = [item.genericName, item.brandName, item.dosage, item.dosageForm, item.pharmacologicalClass, ...locations.map((location) => location.label)]
+      return searchable.some((value) => value?.toLocaleLowerCase().includes(query))
+    })
+  }, [inventory, search, categoryFilter])
+  const editingDrug = inventory.find(({ item }) => item.id === editingDrugId)?.item
   const lookup = () => {
     const pkg = packages.find((p) => p.code.toUpperCase() === code.trim().toUpperCase())
     setFound(pkg ?? null); setError(pkg ? '' : '找不到這組教材代碼，請確認輸入內容。')
   }
-  const confirm = () => { if (found && importPackage(found.code)) { setFound(null); setCode(''); setError('教材包已加入待上架推車。') } }
+  const confirm = () => { if (found && importPackage(found.code)) { setFound(null); setCode(''); setError('教材包已加入待上架推車。'); if (mode === 'exam') setCart(true) } }
   const manualAdd = () => {
     if (!genericName.trim() || !dosage.trim() || !dosageForm.trim()) return
     addManualStock({ id: newId(), genericName: genericName.trim(), dosage: dosage.trim(), dosageForm, pharmacologicalClass: pharmacologicalClass.trim() || undefined, brandName: brandName.trim() || undefined, indications: indications.trim() || undefined, photoUrl: photoUrl || undefined, category, quantity, boxColor: color }); setGenericName(''); setDosage(''); setDosageForm(''); setPharmacologicalClass(''); setBrandName(''); setIndications(''); setPhotoUrl(''); setError('藥品已加入待上架推車。')
   }
-  return <div className="warehouse-panel">
+  return <><div className="warehouse-panel">
     <div className="warehouse-intro"><div className="warehouse-icon"><Boxes size={21} /></div><div><h3>藥品倉庫</h3><p>輸入教材代碼整批備貨，或自行新增藥品到待上架推車。</p></div><div className="staging-badge"><Truck size={16} /> 推車 {staging.reduce((sum, m) => sum + m.quantity, 0)} 件</div></div>
-    <div className="tabs"><button className={tab === 'code' ? 'active' : ''} onClick={() => { setTab('code'); setError('') }}><ClipboardList size={15} />教材代碼進貨</button><button className={tab === 'manual' ? 'active' : ''} onClick={() => { setTab('manual'); setError('') }}><PackagePlus size={15} />手動新增</button></div>
+    <div className="tabs"><button className={tab === 'code' ? 'active' : ''} onClick={() => { setTab('code'); setError('') }}><ClipboardList size={15} />教材代碼進貨</button><button className={tab === 'manual' ? 'active' : ''} onClick={() => { setTab('manual'); setError('') }}><PackagePlus size={15} />手動新增</button><button className={tab === 'edit' ? 'active' : ''} onClick={() => { setTab('edit'); setError('') }}><Pencil size={15} />編輯藥品資訊</button></div>
     {tab === 'code' ? <div className="tab-content"><label className="field">教材代碼<div className="inline-input"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && lookup()} placeholder="輸入 PHARM-101" /><button className="button button-primary" onClick={lookup}>查詢教材</button></div></label>
       {found && <div className="found-package"><div className="found-head"><div><span className="code-tag">{found.code}</span><h4>{found.title}</h4></div><span className="success-tag"><Check size={13} />教材有效</span></div>{found.stockList.map((m) => <div className="found-med" key={m.id}><i style={{ background: drugColor(m) }} /><span>{drugDisplayName(m)}</span><span className={`type-tag ${m.category.toLowerCase()}`}>{m.category}</span><strong>{m.quantity} 件</strong></div>)}<div className="package-prescription-count"><ClipboardList size={13}/>{found.prescriptions.length} 張處方任務會一併啟用</div><button className="button button-primary full-button" onClick={confirm}><Truck size={16} />確認整批進貨</button></div>}
       {error && <p className={found || error.includes('已加入') ? 'inline-success' : 'inline-error'}>{error}</p>}
       {!found && !error && <div className="hint-box">試試預設教材代碼：<button className="text-button" onClick={() => setCode('PHARM-101')}>PHARM-101</button><button className="text-button" onClick={() => setCode('COLD-2026')}>COLD-2026</button></div>}
-    </div> : <div className="tab-content"><div className="form-row"><label className="field grow">藥品學名 *<input value={genericName} onChange={(e) => setGenericName(e.target.value)} placeholder="Acetaminophen" /></label><label className="field category-field">分類<select value={category} onChange={(e) => setCategory(e.target.value as MedicineCategory)}><option value="OTC">OTC 成藥</option><option value="RX">RX 處方</option></select></label></div><div className="form-row"><label className="field grow">劑量 *<input value={dosage} onChange={(e) => setDosage(e.target.value)} placeholder="500mg" /></label><label className="field grow">劑型 *<select value={dosageForm} onChange={(e) => setDosageForm(e.target.value)}><option value="">選擇劑型</option>{DOSAGE_FORMS.map((form) => <option key={form} value={form}>{form}</option>)}</select></label></div><div className="form-row"><label className="field grow">藥理分類<input value={pharmacologicalClass} onChange={(e) => setPharmacologicalClass(e.target.value)} placeholder="選填，例如：解熱鎮痛劑" /></label></div><div className="form-row"><label className="field grow">商品名<input value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="選填" /></label><label className="field grow">適應症<input value={indications} onChange={(e) => setIndications(e.target.value)} placeholder="選填" /></label></div><div className="form-row"><label className="field grow">外部圖片網址<input value={photoUrl.startsWith('data:') ? '' : photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…（選填）" /></label></div><div className="form-row align-end"><label className="field small-field">數量<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} /></label><label className="field color-field">盒色<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><label className="field photo-field">上傳商品照片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { const file = e.target.files?.[0]; if (file) { setUploadingPhoto(true); void pharmacyService.uploadDrugPhoto(file).then(setPhotoUrl).catch((uploadError: Error) => onError(uploadError.message)).finally(() => setUploadingPhoto(false)) } }} /></label><button className="button button-primary" disabled={!genericName.trim() || !dosage.trim() || !dosageForm.trim() || uploadingPhoto} onClick={manualAdd}><Plus size={16} />新增進貨</button></div>{photoUrl && <img className="drug-photo-preview" src={photoUrl} alt="商品照片預覽"/>}{error && <p className="inline-success">{error}</p>}</div>}
-  </div>
+    </div> : tab === 'manual' ? <div className="tab-content"><div className="form-row"><label className="field grow">藥品學名 *<input value={genericName} onChange={(e) => setGenericName(e.target.value)} placeholder="Acetaminophen" /></label><label className="field category-field">分類<select value={category} onChange={(e) => setCategory(e.target.value as MedicineCategory)}><option value="OTC">OTC 成藥</option><option value="RX">RX 處方</option></select></label></div><div className="form-row"><label className="field grow">劑量 *<input value={dosage} onChange={(e) => setDosage(e.target.value)} placeholder="500mg" /></label><label className="field grow">劑型 *<select value={dosageForm} onChange={(e) => setDosageForm(e.target.value)}><option value="">選擇劑型</option>{DOSAGE_FORMS.map((form) => <option key={form} value={form}>{form}</option>)}</select></label></div><div className="form-row"><label className="field grow">藥理分類<input value={pharmacologicalClass} onChange={(e) => setPharmacologicalClass(e.target.value)} placeholder="選填，例如：解熱鎮痛劑" /></label></div><div className="form-row"><label className="field grow">商品名<input value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="選填" /></label><label className="field grow">適應症<input value={indications} onChange={(e) => setIndications(e.target.value)} placeholder="選填" /></label></div><div className="form-row"><label className="field grow">外部圖片網址<input value={photoUrl.startsWith('data:') ? '' : photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…（選填）" /></label></div><div className="form-row align-end"><label className="field small-field">數量<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} /></label><label className="field color-field">盒色<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><label className="field photo-field">上傳商品照片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { const file = e.target.files?.[0]; if (file) { setUploadingPhoto(true); void pharmacyService.uploadDrugPhoto(file).then(setPhotoUrl).catch((uploadError: Error) => onError(uploadError.message)).finally(() => setUploadingPhoto(false)) } }} /></label><button className="button button-primary" disabled={!genericName.trim() || !dosage.trim() || !dosageForm.trim() || uploadingPhoto} onClick={manualAdd}><Plus size={16} />新增進貨</button></div>{photoUrl && <img className="drug-photo-preview" src={photoUrl} alt="商品照片預覽"/>}{error && <p className="inline-success">{error}</p>}</div> : <div className="tab-content inventory-tab">
+      <div className="inventory-tools"><label className="field grow">搜尋現有藥品<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="學名、商品名、劑量、藥架名稱…" /></label><label className="field inventory-category">分類篩選<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as 'all' | MedicineCategory)}><option value="all">全部分類</option><option value="OTC">OTC</option><option value="RX">RX</option></select></label></div>
+      <div className="inventory-summary">共 {visibleInventory.length} 種藥品 · 推車、藥架與調劑籃庫存</div>
+      {visibleInventory.length ? <div className="warehouse-inventory-list">{visibleInventory.map(({ item, locations, totalQuantity }) => <article className="warehouse-inventory-row" key={item.id}><i style={{ background: drugColor(item) }} /><div className="inventory-drug-name"><strong>{drugDisplayName(item)}</strong><small>{item.genericName} · {item.dosage} · {item.dosageForm} · {item.category}</small></div><div className="inventory-locations">{locations.map((location) => <span key={`${item.id}-${location.label}`}>{location.label} × {location.quantity}</span>)}</div><b className="inventory-total">共 {totalQuantity}</b><button className="button button-light inventory-edit-button" onClick={() => setEditingDrugId(item.id)}><Pencil size={14} />編輯</button></article>)}</div> : <div className="empty-state"><Pill size={22} /><span>目前沒有符合條件的現有藥品</span></div>}
+    </div>}
+  </div>{editingDrug && <DrugEditorModal item={editingDrug} onClose={() => setEditingDrugId(null)} />}</>
 }
 
 function StockRows({ items, selectedId, onSelect, kind }: { items: StockEntry[]; selectedId: string; onSelect: (id: string) => void; kind: string }) {
