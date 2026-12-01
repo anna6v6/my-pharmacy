@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createShelves, DEFAULT_PACKAGES, drugDisplayName, type AssessmentReport, type AuditViolation, type DrugSpec, type MedicineDefinition, type PharmacyShelf, type StockEntry, type TeachingPackage, type UserMode } from './types/pharmacy'
+import { createShelves, DEFAULT_PACKAGES, drugDisplayName, type AssessmentRecord, type AssessmentReport, type AuditViolation, type DrugSpec, type MedicineDefinition, type PharmacyShelf, type StockEntry, type TeachingPackage, type UserMode } from './types/pharmacy'
+import { evaluatePerformance } from './utils/scoringEngine'
+
+type DrugEdit = Pick<DrugSpec, 'genericName' | 'dosage' | 'dosageForm'> & Partial<Pick<DrugSpec, 'pharmacologicalClass' | 'brandName' | 'indications' | 'photoUrl' | 'boxColor'>>
 
 interface PharmacyStore {
   packages: TeachingPackage[]
@@ -11,10 +14,15 @@ interface PharmacyStore {
   activePrescriptionId: string | null
   showTeacherPanel: boolean
   showCart: boolean
+  isAnyModalOpen: boolean
+  examEndsAt: number | null
+  examStartedAt: number | null
+  examSubmitted: boolean
   wrongShelfPolicy: 'block' | 'allow'
   errorCount: number
   violations: AuditViolation[]
   assessmentReport: AssessmentReport | null
+  assessmentRecords: AssessmentRecord[]
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -28,14 +36,16 @@ interface PharmacyStore {
   addPackage: (pkg: TeachingPackage) => void
   updatePackage: (pkg: TeachingPackage) => void
   removePackage: (id: string) => void
+  renameShelf: (id: string, label: string) => void
   importPackage: (code: string) => boolean
   addManualStock: (item: MedicineDefinition) => void
+  updateDrugInfo: (medicineId: string, updates: DrugEdit) => void
   updateDrugPhoto: (medicineId: string, photoUrl: string | undefined) => void
   stockShelf: (shelfId: string, medicineId: string, quantity: number) => 'ok' | 'wrong-category-blocked' | 'missing-stock'
   takeFromShelf: (shelfId: string, medicineId: string, quantity: number) => void
   returnFromBasket: (medicineId: string, quantity: number) => void
   setActivePrescription: (id: string) => void
-  completeAssessment: () => AssessmentReport
+  completeAssessment: (timedOut?: boolean) => AssessmentReport
   clearAssessment: () => void
 }
 
@@ -46,51 +56,90 @@ function addQuantity(entries: StockEntry[], item: StockEntry): StockEntry[] {
     : [...entries, item]
 }
 
+function normalizeDrug(value: unknown, index: number): DrugSpec {
+  const drug = (value ?? {}) as Partial<DrugSpec> & { name?: string; color?: string }
+  const legacyForm = drug.dosageForm ?? ''
+  const dosageForm = legacyForm === '膠囊' ? '膠囊' : legacyForm === '口服懸液劑' || legacyForm === '口服液劑' ? '口服液劑' : '一般錠劑'
+  return {
+    id: drug.id ?? `migrated-${index}`,
+    genericName: drug.genericName ?? drug.name ?? '未命名藥品',
+    dosage: drug.dosage ?? '未標示', dosageForm,
+    pharmacologicalClass: drug.pharmacologicalClass,
+    brandName: drug.brandName ?? drug.name,
+    indications: drug.indications, photoUrl: drug.photoUrl,
+    category: drug.category ?? 'OTC', quantity: drug.quantity ?? 0,
+    boxColor: drug.boxColor ?? drug.color,
+  }
+}
+
 export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
   packages: DEFAULT_PACKAGES,
-  mode: 'student', room: 'pharmacy', selectedShelfId: null, activePackageId: null, activePrescriptionId: null,
-  showTeacherPanel: false, showCart: false, wrongShelfPolicy: 'block', errorCount: 0, violations: [], assessmentReport: null,
+  mode: 'management', room: 'pharmacy', selectedShelfId: null, activePackageId: null, activePrescriptionId: null,
+  showTeacherPanel: false, showCart: false, isAnyModalOpen: false,
+  examEndsAt: null, examStartedAt: null, examSubmitted: false,
+  wrongShelfPolicy: 'block', errorCount: 0, violations: [], assessmentReport: null, assessmentRecords: [],
   staging: [], basket: [], shelves: createShelves(),
-  setMode: (mode) => set({ mode, showTeacherPanel: mode === 'teacher' }),
-  toggleMode: () => {
-    const mode = get().mode === 'teacher' ? 'student' : 'teacher'
-    set({ mode, showTeacherPanel: mode === 'teacher' })
-  },
-  setRoom: (room) => set({ room, selectedShelfId: null }),
-  setSelectedShelf: (selectedShelfId) => set({ selectedShelfId }),
-  setTeacherPanel: (showTeacherPanel) => set({ showTeacherPanel }),
-  setCart: (showCart) => set({ showCart }),
+  setMode: (mode) => set((state) => ({
+    mode,
+    showTeacherPanel: mode === 'management' && state.showTeacherPanel,
+    showCart: mode === 'management' ? false : state.showCart,
+    isAnyModalOpen: state.room === 'warehouse' || (mode === 'management' && state.showTeacherPanel) || Boolean(state.selectedShelfId),
+    examEndsAt: mode === 'exam' ? state.examEndsAt : null,
+    examStartedAt: mode === 'exam' ? state.examStartedAt : null,
+  })),
+  toggleMode: () => get().setMode(get().mode === 'management' ? 'exam' : 'management'),
+  setRoom: (room) => set((state) => ({ room, selectedShelfId: null, isAnyModalOpen: room === 'warehouse' || state.showTeacherPanel || state.showCart || Boolean(state.assessmentReport) })),
+  setSelectedShelf: (selectedShelfId) => set((state) => ({ selectedShelfId, isAnyModalOpen: state.room === 'warehouse' || Boolean(selectedShelfId) || state.showTeacherPanel || state.showCart || Boolean(state.assessmentReport) })),
+  setTeacherPanel: (showTeacherPanel) => set((state) => ({ showTeacherPanel, isAnyModalOpen: state.room === 'warehouse' || showTeacherPanel || Boolean(state.selectedShelfId) || state.showCart || Boolean(state.assessmentReport) })),
+  setCart: (showCart) => set((state) => ({ showCart, isAnyModalOpen: state.room === 'warehouse' || showCart || Boolean(state.selectedShelfId) || state.showTeacherPanel || Boolean(state.assessmentReport) })),
   setWrongShelfPolicy: (wrongShelfPolicy) => set({ wrongShelfPolicy }),
   addPackage: (pkg) => set((state) => ({ packages: [...state.packages, pkg] })),
   updatePackage: (pkg) => set((state) => ({ packages: state.packages.map((item) => item.id === pkg.id ? pkg : item) })),
-  removePackage: (id) => set((state) => ({ packages: state.packages.filter((item) => item.id !== id) })),
+  removePackage: (id) => set((state) => ({ packages: state.packages.filter((item) => item.id !== id), activePackageId: state.activePackageId === id ? null : state.activePackageId, activePrescriptionId: state.activePackageId === id ? null : state.activePrescriptionId })),
+  renameShelf: (id, label) => set((state) => ({ shelves: state.shelves.map((shelf) => shelf.id === id ? { ...shelf, label: label.trim() || shelf.id } : shelf) })),
   importPackage: (code) => {
     const pkg = get().packages.find((item) => item.code.trim().toUpperCase() === code.trim().toUpperCase())
     if (!pkg) return false
-    set((state) => ({ staging: pkg.stockList.reduce((all, item) => addQuantity(all, { ...item }), state.staging), room: 'warehouse', activePackageId: pkg.id, activePrescriptionId: pkg.prescriptions[0]?.id ?? null, assessmentReport: null }))
+    const state = get()
+    const firstPrescription = pkg.prescriptions[0]
+    const startsExam = state.mode === 'exam' && Boolean(firstPrescription)
+    set((current) => ({
+      staging: startsExam ? pkg.stockList.map((drug) => ({ ...drug })) : pkg.stockList.reduce((all, item) => addQuantity(all, { ...item }), current.staging),
+      shelves: startsExam ? createShelves() : current.shelves,
+      basket: startsExam ? [] : current.basket,
+      room: 'warehouse', activePackageId: pkg.id, activePrescriptionId: firstPrescription?.id ?? null,
+      violations: startsExam ? [] : current.violations, errorCount: startsExam ? 0 : current.errorCount,
+      assessmentReport: null, examSubmitted: false,
+      examStartedAt: startsExam ? Date.now() : null,
+      examEndsAt: startsExam ? Date.now() + firstPrescription!.timeLimitSeconds * 1000 : null,
+    }))
     return true
   },
-  addManualStock: (item) => set((state) => ({ staging: addQuantity(state.staging, { ...item }) })),
-  updateDrugPhoto: (medicineId, photoUrl) => set((state) => {
-    const updateDrug = (drug: StockEntry): StockEntry => drug.id === medicineId ? { ...drug, photoUrl } : drug
+  addManualStock: (item) => set((state) => state.examSubmitted ? state : ({ staging: addQuantity(state.staging, { ...item }) })),
+  updateDrugInfo: (medicineId, updates) => set((state) => {
+    const updateDrug = (drug: StockEntry): StockEntry => drug.id === medicineId ? { ...drug, ...updates } : drug
     return {
       packages: state.packages.map((pkg) => ({ ...pkg, stockList: pkg.stockList.map(updateDrug) })),
       shelves: state.shelves.map((shelf) => ({ ...shelf, stock: shelf.stock.map(updateDrug) })),
-      staging: state.staging.map(updateDrug),
-      basket: state.basket.map(updateDrug),
+      staging: state.staging.map(updateDrug), basket: state.basket.map(updateDrug),
     }
   }),
+  updateDrugPhoto: (medicineId, photoUrl) => {
+    const drug = [...get().staging, ...get().shelves.flatMap((shelf) => shelf.stock)].find((item) => item.id === medicineId)
+    if (!drug) return
+    get().updateDrugInfo(medicineId, { genericName: drug.genericName, dosage: drug.dosage, dosageForm: drug.dosageForm, photoUrl })
+  },
   stockShelf: (shelfId, medicineId, quantity) => {
     const state = get()
+    if (state.examSubmitted) return 'missing-stock'
     const shelf = state.shelves.find((item) => item.id === shelfId)
     const item = state.staging.find((entry) => entry.id === medicineId)
     if (!shelf || !item || quantity < 1 || quantity > item.quantity) return 'missing-stock'
-    if (shelf.category !== item.category && state.wrongShelfPolicy === 'block') return 'wrong-category-blocked'
+    if (shelf.category !== item.category && state.mode === 'management' && state.wrongShelfPolicy === 'block') return 'wrong-category-blocked'
     const misplaced = shelf.category !== item.category
     const violation: AuditViolation | null = misplaced ? {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      timestamp: Date.now(),
-      type: item.category === 'RX' ? 'MISPLACEMENT_RX_IN_OTC' : 'MISPLACEMENT_OTC_IN_RX',
+      timestamp: Date.now(), type: item.category === 'RX' ? 'MISPLACEMENT_RX_IN_OTC' : 'MISPLACEMENT_OTC_IN_RX',
       drugName: drugDisplayName(item), shelfId, deduction: 5, isResolved: false,
     } : null
     set((current) => ({
@@ -102,6 +151,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     return 'ok'
   },
   takeFromShelf: (shelfId, medicineId, quantity) => set((state) => {
+    if (state.examSubmitted) return state
     const shelf = state.shelves.find((entry) => entry.id === shelfId)
     const item = shelf?.stock.find((entry) => entry.id === medicineId)
     if (!shelf || !item || quantity < 1 || quantity > item.quantity) return state
@@ -112,91 +162,64 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
       violations: remaining === 0 ? state.violations.map((violation) => violation.shelfId === shelfId && violation.drugName === drugDisplayName(item) ? { ...violation, isResolved: true } : violation) : state.violations,
     }
   }),
-  returnFromBasket: (medicineId, quantity) => set((state) => ({
-    basket: state.basket.map((entry) => entry.id === medicineId ? { ...entry, quantity: entry.quantity - quantity } : entry).filter((entry) => entry.quantity > 0),
-    staging: (() => { const item = state.basket.find((entry) => entry.id === medicineId); return item ? addQuantity(state.staging, { ...item, quantity }) : state.staging })(),
-  })),
-  setActivePrescription: (activePrescriptionId) => set({ activePrescriptionId, assessmentReport: null }),
-  completeAssessment: () => {
+  returnFromBasket: (medicineId, quantity) => set((state) => {
+    if (state.examSubmitted) return state
+    return {
+      basket: state.basket.map((entry) => entry.id === medicineId ? { ...entry, quantity: entry.quantity - quantity } : entry).filter((entry) => entry.quantity > 0),
+      staging: (() => { const item = state.basket.find((entry) => entry.id === medicineId); return item ? addQuantity(state.staging, { ...item, quantity }) : state.staging })(),
+    }
+  }),
+  setActivePrescription: (activePrescriptionId) => set((state) => {
+    if (state.examSubmitted) return state
+    const pkg = state.packages.find((item) => item.id === state.activePackageId)
+    const prescription = pkg?.prescriptions.find((item) => item.id === activePrescriptionId)
+    const now = Date.now()
+    return { activePrescriptionId, assessmentReport: null, examSubmitted: false,
+      examStartedAt: state.mode === 'exam' && prescription ? now : null,
+      examEndsAt: state.mode === 'exam' && prescription ? now + prescription.timeLimitSeconds * 1000 : null }
+  }),
+  completeAssessment: (timedOut = false) => {
     const state = get()
+    if (state.assessmentReport) return state.assessmentReport
     const pkg = state.packages.find((item) => item.id === state.activePackageId)
     const prescription = pkg?.prescriptions.find((item) => item.id === state.activePrescriptionId)
-    const errors: string[] = []
-    const lines = prescription?.items ?? []
-    let correctDrugs = 0
-    let correctQuantities = 0
-    for (const line of lines) {
-      const actual = state.basket.filter((item) => item.id === line.drugId || drugDisplayName(item) === line.drugName)
-      const actualQuantity = actual.reduce((total, item) => total + item.quantity, 0)
-      const categoryMatches = actual.some((item) => item.category === line.requiredCategory)
-      if (actual.length > 0 && categoryMatches) correctDrugs += 1
-      else errors.push(`${line.drugName}（${line.requiredCategory}）未依處方調劑。`)
-      if (actualQuantity === line.requiredQuantity) correctQuantities += 1
-      else errors.push(`${line.drugName}應拿 ${line.requiredQuantity} 件，實際拿取 ${actualQuantity} 件。`)
-    }
-    const requiredIds = new Set(lines.map((item) => item.drugId))
-    const extras = state.basket.filter((item) => !requiredIds.has(item.id) && !lines.some((line) => line.drugName === drugDisplayName(item)))
-    extras.forEach((item) => errors.push(`${drugDisplayName(item)}不在此張處方內，實際多拿 ${item.quantity} 件。`))
-    const lineCount = Math.max(1, lines.length)
-    const unresolved = state.violations.filter((violation) => !violation.isResolved)
-    const report: AssessmentReport = {
-      totalScore: 0,
-      breakdown: {
-        stockingScore: pkg ? 20 : 0,
-        shelvingScore: Math.max(0, 20 - unresolved.reduce((total, violation) => total + violation.deduction, 0)),
-        dispensingAccuracyScore: Math.max(0, Math.round((correctDrugs / lineCount) * 35) - extras.length * 5),
-        quantityAccuracyScore: Math.round((correctQuantities / lineCount) * 25),
-      },
-      violations: state.violations.map((violation) => ({ ...violation })),
-      dispensingErrors: errors,
-    }
-    report.totalScore = Math.max(0, Math.min(100, Object.values(report.breakdown).reduce((total, score) => total + score, 0)))
-    set({ assessmentReport: report })
+    const elapsedSeconds = state.examStartedAt ? Math.max(0, Math.round((Date.now() - state.examStartedAt) / 1000)) : 0
+    const report = evaluatePerformance({ teachingPackage: pkg, prescription, staging: state.staging, shelves: state.shelves,
+      basket: state.basket, violations: state.violations, timedOut, elapsedSeconds })
+    const record: AssessmentRecord = { ...report, id: `assessment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      packageCode: pkg?.code ?? '', packageTitle: pkg?.title ?? '', prescriptionId: prescription?.id ?? '', patientName: prescription?.patientName ?? '' }
+    set((current) => ({ assessmentReport: report, assessmentRecords: [record, ...current.assessmentRecords], examSubmitted: true, examEndsAt: null, isAnyModalOpen: true }))
     return report
   },
-  clearAssessment: () => set({ assessmentReport: null }),
+  clearAssessment: () => set((state) => ({ assessmentReport: null, isAnyModalOpen: state.room === 'warehouse' || Boolean(state.selectedShelfId) || state.showTeacherPanel || state.showCart })),
 }), {
   name: 'pharmalab-state',
-  version: 3,
-  migrate: (persisted, version) => {
-    const old = persisted as Partial<PharmacyStore>
-    if (version >= 3) return old as PharmacyStore
-    const normalizeDrug = (value: unknown): DrugSpec => {
-      const drug = (value ?? {}) as Partial<DrugSpec> & { name?: string; color?: string }
-      return {
-        id: drug.id ?? `${Date.now()}-migrated`,
-        genericName: drug.genericName ?? drug.name ?? '未命名藥品',
-        dosage: drug.dosage ?? '未標示',
-        dosageForm: drug.dosageForm ?? '未標示',
-        brandName: drug.brandName ?? drug.name,
-        indications: drug.indications,
-        photoUrl: drug.photoUrl,
-        category: drug.category ?? 'OTC',
-        quantity: drug.quantity ?? 0,
-        boxColor: drug.boxColor ?? drug.color,
-      }
-    }
-    const packages = (old.packages ?? DEFAULT_PACKAGES).map((pkg) => {
-      const legacy = pkg as TeachingPackage & { name?: string; medicines?: MedicineDefinition[] }
-      const defaults = DEFAULT_PACKAGES.find((item) => item.code === legacy.code)
-      return {
-        id: legacy.id,
-        code: legacy.code,
-        title: legacy.title ?? legacy.name ?? defaults?.title ?? '未命名教材',
-        stockList: (legacy.stockList ?? legacy.medicines ?? defaults?.stockList ?? []).map(normalizeDrug),
-        prescriptions: legacy.prescriptions ?? defaults?.prescriptions ?? [],
-      }
+  version: 4,
+  migrate: (persisted, _version) => {
+    const old = persisted as Partial<PharmacyStore> & { mode?: string; packages?: Array<TeachingPackage & { name?: string; medicines?: unknown[] }> }
+    const packages: TeachingPackage[] = (old.packages ?? DEFAULT_PACKAGES).map((pkg, pkgIndex) => {
+      const defaultPkg = DEFAULT_PACKAGES.find((entry) => entry.code === pkg.code)
+      const stockList = (pkg.stockList ?? pkg.medicines ?? defaultPkg?.stockList ?? []).map((drug, index) => normalizeDrug(drug, pkgIndex * 100 + index))
+      const prescriptions = (pkg.prescriptions ?? defaultPkg?.prescriptions ?? []).map((rx) => ({
+        ...rx, timeLimitSeconds: rx.timeLimitSeconds ?? 180,
+        items: rx.items.map((line) => {
+          const stock = stockList.find((drug) => drug.id === line.drugId)
+          return { ...line, requiredGenericName: line.requiredGenericName ?? stock?.genericName ?? line.drugName,
+            requiredDosage: line.requiredDosage ?? stock?.dosage ?? '', requiredDosageForm: line.requiredDosageForm ?? stock?.dosageForm ?? '一般錠劑' }
+        }),
+      }))
+      return { id: pkg.id ?? `migrated-package-${pkgIndex}`, code: pkg.code ?? `LESSON-${pkgIndex + 1}`, title: pkg.title ?? pkg.name ?? '未命名教材', stockList, prescriptions }
     })
-    const normalizeStock = (items?: StockEntry[]) => (items ?? []).map(normalizeDrug)
+    const normalizeStock = (items?: StockEntry[]) => (items ?? []).map((drug, index) => normalizeDrug(drug, index))
+    const legacyMode: UserMode = old.mode === 'exam' ? 'exam' : 'management'
     return {
-      ...old,
-      packages,
+      ...old, mode: legacyMode, packages,
       shelves: (old.shelves ?? createShelves()).map((shelf) => ({ ...shelf, stock: normalizeStock(shelf.stock) })),
-      staging: normalizeStock(old.staging),
-      basket: normalizeStock(old.basket),
+      staging: normalizeStock(old.staging), basket: normalizeStock(old.basket),
       violations: old.violations ?? [], assessmentReport: old.assessmentReport ?? null,
-      activePackageId: old.activePackageId ?? null,
-      activePrescriptionId: old.activePrescriptionId ?? packages[0]?.prescriptions[0]?.id ?? null,
+      assessmentRecords: old.assessmentRecords ?? [], activePackageId: old.activePackageId ?? null,
+      activePrescriptionId: old.activePrescriptionId ?? null, examEndsAt: null, examStartedAt: null,
+      examSubmitted: false, isAnyModalOpen: old.room === 'warehouse' || Boolean(old.selectedShelfId || old.showCart || old.showTeacherPanel),
     } as PharmacyStore
   },
 }))
