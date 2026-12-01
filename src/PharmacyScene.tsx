@@ -19,7 +19,7 @@ function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
     const slotIndex = item.slotIndex ?? 0
     const row = Math.floor(slotIndex / 3)
     const col = slotIndex % 3
-    return <DrugBox3D key={`${shelf.id}-${item.id}`} item={item} position={[-0.48 + col * 0.48, 0.58 + (3 - row) * 0.6, 0.05]} />
+    return <DrugBox3D key={`${shelf.id}-${item.id}-${slotIndex}`} item={item} position={[-0.48 + col * 0.48, 0.58 + (3 - row) * 0.6, 0.05]} />
   })}</>
 }
 
