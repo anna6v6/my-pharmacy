@@ -222,7 +222,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     return {
       ...old, mode: legacyMode, packages,
       shelves: (old.shelves ?? createShelves()).map((shelf) => {
-        const stock = normalizeStock(shelf.stock).map((entry, index) => ({ ...entry, slotIndex: entry.slotIndex ?? index }))
+        const stock: StockEntry[] = normalizeStock(shelf.stock).map((entry, index) => ({ ...entry, slotIndex: (shelf.stock[index] as StockEntry | undefined)?.slotIndex ?? index }))
         return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((entry) => entry.slotIndex === index)?.id ?? null })) }
       }),
       drugCatalog: (old.drugCatalog ?? sourcePackages.flatMap((pkg) => pkg.stockList ?? [])).map((drug, index) => normalizeDrug(drug, 5000 + index)),
