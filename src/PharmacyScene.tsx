@@ -1,20 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
+import DrugBox3D from './DrugBox3D'
 import { usePharmacyStore } from './store'
-import { drugColor, drugDisplayName, type PharmacyShelf } from './types/pharmacy'
+import { type PharmacyShelf } from './types/pharmacy'
 
 function Sign({ position, children, color = '#eefaf8' }: { position: [number, number, number]; children: string; color?: string }) {
-  return <Html position={position} center distanceFactor={13} transform><div className="world-sign" style={{ background: color }}>{children}</div></Html>
-}
-
-function ProductBox({ item, position }: { item: PharmacyShelf['stock'][number]; position: [number, number, number] }) {
-  const [hovered, setHovered] = useState(false)
-  return <mesh position={position} castShadow onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'help' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}>
-    <boxGeometry args={[0.25, 0.28, 0.24]} /><meshStandardMaterial color={drugColor(item)} roughness={0.55} />
-    {hovered && <Html position={[0, 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
-  </mesh>
+  const isAnyModalOpen = usePharmacyStore((state) => state.isAnyModalOpen)
+  if (isAnyModalOpen) return null
+  return <Html position={position} center distanceFactor={13} transform zIndexRange={[10, 0]}><div className="world-sign" style={{ background: color }}>{children}</div></Html>
 }
 
 function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
@@ -22,7 +17,7 @@ function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
   return <>{slots.map(({ item, index, n }) => {
     const col = n % 4
     const row = Math.floor(n / 4)
-    return <ProductBox key={`${shelf.id}-${item.id}-${n}`} item={item} position={[-0.57 + col * 0.36, 1.05 + (index % 3) * 0.55 + row * 0.17, 0.04]} />
+    return <DrugBox3D key={`${shelf.id}-${item.id}-${n}`} item={item} position={[-0.57 + col * 0.36, 1.05 + (index % 3) * 0.55 + row * 0.17, 0.04]} />
   })}</>
 }
 
@@ -41,6 +36,10 @@ function Shelf3D({ shelf, position, onOpen }: { shelf: PharmacyShelf; position: 
 function PharmacyRoom({ shelves }: { shelves: PharmacyShelf[] }) {
   const setSelectedShelf = usePharmacyStore((s) => s.setSelectedShelf)
   const setRoom = usePharmacyStore((s) => s.setRoom)
+  const mode = usePharmacyStore((s) => s.mode)
+  const completeAssessment = usePharmacyStore((s) => s.completeAssessment)
+  const examSubmitted = usePharmacyStore((s) => s.examSubmitted)
+  const activePrescriptionId = usePharmacyStore((s) => s.activePrescriptionId)
   const otc = shelves.filter((s) => s.category === 'OTC')
   const rx = shelves.filter((s) => s.category === 'RX')
   return <>
@@ -58,6 +57,11 @@ function PharmacyRoom({ shelves }: { shelves: PharmacyShelf[] }) {
     <mesh position={[0, 0.58, -1.75]} castShadow><boxGeometry args={[10.4, 1.15, 1.05]} /><meshStandardMaterial color="#d7c8ad" /></mesh>
     <mesh position={[0, 1.2, -1.75]} castShadow><boxGeometry args={[10.6, 0.12, 1.12]} /><meshStandardMaterial color="#fffdf8" /></mesh>
     <Sign position={[0, 1.9, -1.65]}>調劑櫃檯</Sign>
+    {mode === 'exam' && activePrescriptionId && <group position={[0, 1.34, -1.75]} onClick={(event) => { event.stopPropagation(); if (!examSubmitted) completeAssessment() }}>
+      <mesh position={[0, 0.13, 0]} castShadow><boxGeometry args={[1.25, 0.22, 0.72]} /><meshStandardMaterial color={examSubmitted ? '#87958f' : '#173e39'} emissive={examSubmitted ? '#000000' : '#43d2ae'} emissiveIntensity={examSubmitted ? 0 : 0.65} /></mesh>
+      <Sign position={[0, 0.4, 0]}>處方箋調劑終端機</Sign>
+      <mesh position={[0, 0.13, 0.39]}><boxGeometry args={[1.3, 0.26, 0.08]} /><meshBasicMaterial transparent opacity={0} /></mesh>
+    </group>}
     <group position={[6.8, 0, -5.2]} onClick={(e) => { e.stopPropagation(); setRoom('warehouse') }}>
       <mesh position={[0, 1.25, 0]}><boxGeometry args={[1.7, 2.5, 0.18]} /><meshStandardMaterial color="#7f9c91" /></mesh>
       <Sign position={[0, 2.7, 0]}>藥品倉庫</Sign>

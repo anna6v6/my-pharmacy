@@ -7,5 +7,14 @@
 .photo-field{min-width:130px;flex:1}
 .photo-field input[type=file]{width:100%;height:auto;min-height:37px;padding:7px;font-size:9px}
 .drug-photo-preview{display:block;width:64px;height:64px;object-fit:cover;border:1px solid #dce8e2;border-radius:9px;margin:6px 0 10px}
+.drug-info-link{margin-top:9px;padding:0}
+.drug-info-card{display:flex;flex-direction:column;gap:14px}
+.drug-info-photo{height:170px;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:#f1f6f3}
+.drug-info-photo img{width:100%;height:100%;object-fit:contain}
+.drug-info-photo>div{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff}
+.drug-info-photo>div span{font-size:10px}
+.drug-info-details{display:flex;flex-direction:column;gap:7px;color:#72867e;font-size:10px}
+.drug-info-details strong{color:#35574e;font-size:14px}
+.drug-photo-upload input{height:auto;padding:10px}
 @media(max-width:600px){.data-mode-badge{font-size:8px;padding:6px 8px}.sync-error{max-width:230px}.photo-field{min-width:110px}}
 
