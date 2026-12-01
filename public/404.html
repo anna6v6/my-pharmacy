@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PharmaLab</title>
+    <script>
+      const parts = window.location.pathname.split('/').filter(Boolean)
+      const root = parts.length ? `/${parts[0]}/` : '/'
+      const route = parts.length > 1 ? parts.slice(1).join('/') : ''
+      window.location.replace(`${root}?/${route}${window.location.search}${window.location.hash}`)
+    </script>
+  </head>
+  <body></body>
+</html>
