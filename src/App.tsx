@@ -365,7 +365,6 @@ function PharmacyApp() {
   const [syncReady, setSyncReady] = useState(false)
   const totalStaging = staging.length
   useEffect(() => {
-    if (!authenticated) return
     let ready = false
     let timer = 0
     let mounted = true
@@ -391,7 +390,7 @@ function PharmacyApp() {
       }, 500)
     })
     return () => { mounted = false; window.clearTimeout(timer); unsubscribe() }
-  }, [authenticated])
+  }, [])
   useEffect(() => {
     if (mode !== 'exam' || !examEndsAt || examSubmitted) return
     const timer = window.setInterval(() => {
@@ -425,6 +424,7 @@ function AdminPortal() {
   const expectedPassword = import.meta.env.VITE_ADMIN_PASSWORD || 'admin1234'
 
   useEffect(() => {
+    if (!authenticated) return
     let ready = false
     let timer = 0
     let mounted = true
@@ -444,7 +444,7 @@ function AdminPortal() {
       }, 500)
     })
     return () => { mounted = false; window.clearTimeout(timer); unsubscribe() }
-  }, [])
+  }, [authenticated])
 
   const signIn = (event: FormEvent) => {
     event.preventDefault()
