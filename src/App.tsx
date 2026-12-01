@@ -132,6 +132,7 @@ function WarehousePanel({ onError }: { onError: (message: string) => void }) {
   const importPackage = usePharmacyStore((s) => s.importPackage)
   const addManualStock = usePharmacyStore((s) => s.addManualStock)
   const staging = usePharmacyStore((s) => s.staging)
+  const drugCatalog = usePharmacyStore((s) => s.drugCatalog)
   const shelves = usePharmacyStore((s) => s.shelves)
   const basket = usePharmacyStore((s) => s.basket)
   const mode = usePharmacyStore((s) => s.mode)
@@ -162,11 +163,13 @@ function WarehousePanel({ onError }: { onError: (message: string) => void }) {
       row.totalQuantity += item.quantity
       grouped.set(item.id, row)
     }
+    drugCatalog.forEach((item) => { if (!grouped.has(item.id)) grouped.set(item.id, { item: { ...item, quantity: 0 }, locations: [], totalQuantity: 0 }) })
+    packages.forEach((pkg) => pkg.stockList.forEach((item) => { if (!grouped.has(item.id)) grouped.set(item.id, { item: { ...item, quantity: 0 }, locations: [], totalQuantity: 0 }) }))
     staging.forEach((item) => addLocation(item, '待上架推車'))
     shelves.forEach((shelf) => shelf.stock.forEach((item) => addLocation(item, shelf.label)))
     basket.forEach((item) => addLocation(item, '調劑籃'))
     return Array.from(grouped.values())
-  }, [staging, shelves, basket])
+  }, [drugCatalog, packages, staging, shelves, basket])
   const visibleInventory = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     return inventory.filter(({ item, locations }) => {
@@ -247,27 +250,26 @@ function ShelfPanel() {
   const examSubmitted = usePharmacyStore((s) => s.examSubmitted)
   const mode = usePharmacyStore((s) => s.mode)
   const renameShelf = usePharmacyStore((s) => s.renameShelf)
+  const [selectedSlot, setSelectedSlot] = useState(0)
   const [selected, setSelected] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [message, setMessage] = useState('')
-  const [takeItem, setTakeItem] = useState('')
   const [takeQuantity, setTakeQuantity] = useState(1)
   const [showDrugInfo, setShowDrugInfo] = useState(false)
   const [editingLabel, setEditingLabel] = useState(false)
   const [labelDraft, setLabelDraft] = useState('')
   const stagingChoice = staging.find((item) => item.id === selected)
-  const shelfChoice = shelf?.stock.find((item) => item.id === takeItem)
+  const slotItem = shelf?.stock.find((item) => item.slotIndex === selectedSlot)
   if (!shelf) return null
   return <><Modal title={`${shelf.label} 藥架管理`} onClose={() => setSelectedShelf(null)} wide>
-    <div className="shelf-modal-layout"><div className="shelf-stock-column"><div className="column-head"><span className="section-dot" style={{ background: shelf.category === 'OTC' ? '#59a99b' : '#687ab8' }} /><div><h3>藥架現有藥品</h3><small>{shelf.category === 'OTC' ? '指示／成藥陳列' : '處方藥調劑庫存'}</small></div></div><StockRows items={shelf.stock} selectedId={takeItem} onSelect={(id) => { setTakeItem(id); setTakeQuantity(1); setMessage('') }} kind="藥架"/>
-      {shelfChoice && <><div className="action-strip"><QtyControl value={takeQuantity} max={shelfChoice.quantity} onChange={setTakeQuantity} /><button className="button button-light" disabled={examSubmitted} onClick={() => { takeFromShelf(shelf.id, shelfChoice.id, takeQuantity); setMessage(`已拿取 ${takeQuantity} 件至調劑籃。`); setTakeItem('') }}><ShoppingBasket size={15} />拿取</button></div><button className="text-button drug-info-link" onClick={() => setShowDrugInfo(true)}>編輯藥品資訊</button></>}
-    </div><div className="staging-column"><div className="column-head"><div className="cart-symbol"><Truck size={16} /></div><div><h3>待上架推車</h3><small>選擇藥品與數量</small></div></div><StockRows items={staging} selectedId={selected} onSelect={(id) => { setSelected(id); setQuantity(1); setMessage('') }} kind="推車"/>
-      {stagingChoice && <div className="action-strip"><QtyControl value={quantity} max={stagingChoice.quantity} onChange={setQuantity} /><button className="button button-primary" onClick={() => { const result = stockShelf(shelf.id, stagingChoice.id, quantity); setMessage(result === 'ok' ? `已上架 ${quantity} 件 ${drugDisplayName(stagingChoice)}。` : result === 'wrong-category-blocked' ? '分類不符：此藥品不能放在這座藥架。' : '數量不足，請重新選擇。'); if (result === 'ok') setSelected('') }}><Boxes size={15} />上架至此藥架</button></div>}
-    </div></div>
+    <div className="shelf-slot-layout"><section className="shelf-plan"><div className="column-head"><span className="section-dot" style={{ background: shelf.category === 'OTC' ? '#59a99b' : '#687ab8' }} /><div><h3>4 層 × 3 格儲位</h3><small>點選格子，再於右側操作</small></div></div><div className="shelf-grid">{[0,1,2,3].map((row) => <div className="shelf-grid-row" key={row}><span className="shelf-row-label">第{row + 1}層</span>{[0,1,2].map((col) => { const index = row * 3 + col; const item = shelf.stock.find((entry) => entry.slotIndex === index); return <button key={index} className={`shelf-slot ${selectedSlot === index ? 'active' : ''} ${item ? 'occupied' : 'empty'}`} onClick={() => { setSelectedSlot(index); setSelected(''); setMessage(''); setTakeQuantity(1) }}>{item ? <><i style={{ background: drugColor(item) }} /> <strong>{item.genericName}</strong><small>{item.dosage}</small><b>×{item.quantity}</b></> : <span>＋ 點擊選取空格</span>}</button> })}</div>)}</div></section>
+      <section className="shelf-slot-actions"><div className="column-head"><div className="cart-symbol">{slotItem ? <Pill size={16}/> : <Truck size={16}/>}</div><div><h3>{slotItem ? '儲位藥品操作' : `第${Math.floor(selectedSlot / 3) + 1}層 · 第${selectedSlot % 3 + 1}格`}</h3><small>{slotItem ? `${drugDisplayName(slotItem)} · 現有 ${slotItem.quantity} 件` : '空儲位，從待上架推車選藥'}</small></div></div>
+        {slotItem ? <><div className="slot-drug-detail"><i style={{ background: drugColor(slotItem) }}/><div><strong>{slotItem.genericName}</strong><small>{slotItem.dosage} · {slotItem.dosageForm} · {slotItem.category}</small></div><button className="text-button" onClick={() => setShowDrugInfo(true)}>編輯資訊</button></div><label className="field slot-select-label">從推車補貨<select value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">選擇同款藥品</option>{staging.filter((item) => item.id === slotItem.id).map((item) => <option key={item.id} value={item.id}>{drugDisplayName(item)}（{item.quantity} 件）</option>)}</select></label>{stagingChoice && <div className="action-strip"><QtyControl value={quantity} max={stagingChoice.quantity} onChange={setQuantity}/><button className="button button-primary" onClick={() => { const result = stockShelf(shelf.id, stagingChoice.id, quantity, selectedSlot); setMessage(result === 'ok' ? `已補貨 ${quantity} 件。` : '數量不足，請重新選擇。'); if (result === 'ok') setSelected('') }}><Boxes size={15}/>補充數量</button></div>}<div className="slot-take"><span>拿取至調劑籃</span><div className="action-strip"><QtyControl value={takeQuantity} max={slotItem.quantity} onChange={setTakeQuantity}/><button className="button button-light" disabled={examSubmitted} onClick={() => { takeFromShelf(shelf.id, slotItem.id, takeQuantity); setMessage(`已拿取 ${takeQuantity} 件至調劑籃。`) }}><ShoppingBasket size={15}/>拿取</button></div></div></> : <><label className="field slot-select-label">待上架推車<select value={selected} onChange={(event) => { setSelected(event.target.value); setQuantity(1) }}><option value="">選擇藥品</option>{staging.map((item) => <option key={item.id} value={item.id}>{drugDisplayName(item)} · {item.category}（{item.quantity} 件）</option>)}</select></label>{stagingChoice && <div className="action-strip"><QtyControl value={quantity} max={stagingChoice.quantity} onChange={setQuantity}/><button className="button button-primary" onClick={() => { const result = stockShelf(shelf.id, stagingChoice.id, quantity, selectedSlot); setMessage(result === 'ok' ? `已將 ${drugDisplayName(stagingChoice)} 放入第${Math.floor(selectedSlot / 3) + 1}層第${selectedSlot % 3 + 1}格。` : result === 'wrong-category-blocked' ? '分類不符：此藥品不能放在這座藥架。' : result === 'slot-occupied' ? '此格已有其他藥品，請選擇空格。' : '數量不足，請重新選擇。'); if (result === 'ok') setSelected('') }}><Boxes size={15}/>放入此格</button></div>}</>}
+      </section></div>
     {message && <div className={message.includes('不能') || message.includes('不足') ? 'notice warning' : 'notice success'}>{message}</div>}
     {mode === 'management' && <div className="shelf-rename-row">{editingLabel ? <><input value={labelDraft} onChange={(e) => setLabelDraft(e.target.value)} aria-label="藥架顯示名稱"/><button className="button button-light" onClick={() => { renameShelf(shelf.id, labelDraft); setEditingLabel(false) }}>儲存名稱</button></> : <button className="text-button" onClick={() => { setLabelDraft(shelf.label); setEditingLabel(true) }}><Pencil size={13}/>編輯藥架名稱</button>}</div>}
     <div className="shelf-footnote"><span>教學規則</span>{shelf.category === 'OTC' ? '此架陳列 OTC 指示藥與成藥。' : '此架放置 RX 處方藥。'} {mode === 'exam' ? '錯誤分類會記錄違規並計入成績。' : '分類不符時依教師設定提醒或記錄錯誤。'}</div>
-  </Modal>{showDrugInfo && shelfChoice && <DrugEditorModal item={shelfChoice} onClose={() => setShowDrugInfo(false)}/>}</>
+  </Modal>{showDrugInfo && slotItem && <DrugEditorModal item={slotItem} onClose={() => setShowDrugInfo(false)}/>}</>
 }
 
 function CartPanel() {
@@ -337,6 +339,7 @@ function workspaceSnapshot(state: ReturnType<typeof usePharmacyStore.getState>):
     violations: state.violations,
     assessmentReport: state.assessmentReport,
     assessmentRecords: state.assessmentRecords,
+    drugCatalog: state.drugCatalog,
     staging: state.staging,
     basket: state.basket,
     shelves: state.shelves,
