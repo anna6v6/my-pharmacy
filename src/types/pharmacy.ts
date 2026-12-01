@@ -58,6 +58,13 @@ export interface TeachingPackage {
 
 export interface StockEntry extends Omit<DrugSpec, 'quantity'> {
   quantity: number
+  /** Zero-based shelf position: row 1..4 from top, column 1..3 from left. */
+  slotIndex?: number
+}
+
+export interface ShelfSlot {
+  index: number
+  itemId: string | null
 }
 
 export interface PharmacyShelf {
@@ -65,6 +72,7 @@ export interface PharmacyShelf {
   label: string
   category: DrugCategory
   stock: StockEntry[]
+  slots: ShelfSlot[]
 }
 
 export interface AuditViolation {
@@ -158,8 +166,9 @@ export const DEFAULT_PACKAGES: TeachingPackage[] = [
 ]
 
 export function createShelves(): PharmacyShelf[] {
-  const otcShelves: PharmacyShelf[] = [1, 2, 3, 4].map((n) => ({ id: `OTC-${String(n).padStart(2, '0')}`, label: `OTC-${String(n).padStart(2, '0')}`, category: 'OTC', stock: [] }))
-  const rxShelves: PharmacyShelf[] = [1, 2, 3, 4, 5].map((n) => ({ id: `RX-${String(n).padStart(2, '0')}`, label: `RX-${String(n).padStart(2, '0')}`, category: 'RX', stock: [] }))
+  const makeShelf = (id: string, category: DrugCategory): PharmacyShelf => ({ id, label: id, category, stock: [], slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: null })) })
+  const otcShelves: PharmacyShelf[] = [1, 2, 3, 4].map((n) => makeShelf(`OTC-${String(n).padStart(2, '0')}`, 'OTC'))
+  const rxShelves: PharmacyShelf[] = [1, 2, 3, 4, 5].map((n) => makeShelf(`RX-${String(n).padStart(2, '0')}`, 'RX'))
   return [...otcShelves, ...rxShelves]
 }
 

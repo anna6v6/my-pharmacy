@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
@@ -15,11 +15,11 @@ function Sign({ position, children, color = '#eefaf8' }: { position: [number, nu
 }
 
 function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
-  const slots = useMemo(() => shelf.stock.flatMap((item, index) => Array.from({ length: Math.min(item.quantity, 12) }, (_, n) => ({ item, index, n }))), [shelf.stock])
-  return <>{slots.map(({ item, index, n }) => {
-    const col = n % 4
-    const row = Math.floor(n / 4)
-    return <DrugBox3D key={`${shelf.id}-${item.id}-${n}`} item={item} position={[-0.57 + col * 0.36, 1.05 + (index % 3) * 0.55 + row * 0.17, 0.04]} />
+  return <>{shelf.stock.map((item) => {
+    const slotIndex = item.slotIndex ?? 0
+    const row = Math.floor(slotIndex / 3)
+    const col = slotIndex % 3
+    return <DrugBox3D key={`${shelf.id}-${item.id}`} item={item} position={[-0.48 + col * 0.48, 0.58 + (3 - row) * 0.6, 0.05]} />
   })}</>
 }
 
@@ -27,7 +27,8 @@ function Shelf3D({ shelf, position, onOpen }: { shelf: PharmacyShelf; position: 
   return <group position={position} onClick={(event) => { event.stopPropagation(); onOpen() }}>
     <mesh position={[0, 1.25, -0.29]} castShadow><boxGeometry args={[1.58, 2.5, 0.08]} /><meshStandardMaterial color="#cad8d3" /></mesh>
     {[-0.77, 0.77].map((x) => <mesh key={x} position={[x, 1.25, 0]} castShadow><boxGeometry args={[0.1, 2.5, 0.68]} /><meshStandardMaterial color="#9eb5ac" /></mesh>)}
-    {[0.68, 1.31, 1.94].map((y) => <mesh key={y} position={[0, y, 0.02]} castShadow><boxGeometry args={[1.52, 0.08, 0.68]} /><meshStandardMaterial color="#f8faf8" /></mesh>)}
+    {[0.45, 1.05, 1.65, 2.25].map((y) => <mesh key={y} position={[0, y, 0.02]} castShadow><boxGeometry args={[1.52, 0.07, 0.68]} /><meshStandardMaterial color="#f8faf8" /></mesh>)}
+    {[-0.25, 0.25].map((x) => <mesh key={x} position={[x, 1.36, 0.02]} castShadow><boxGeometry args={[0.035, 1.78, 0.65]} /><meshStandardMaterial color="#dbe6e1" /></mesh>)}
     <mesh position={[0, 2.56, 0.03]}><boxGeometry args={[1.7, 0.32, 0.7]} /><meshStandardMaterial color={shelf.category === 'OTC' ? '#59a99b' : '#687ab8'} /></mesh>
     <Sign position={[0, 2.57, 0.41]}>{shelf.label}</Sign>
     <ProductBoxes shelf={shelf} />
@@ -49,13 +50,10 @@ function PharmacyRoom({ shelves }: { shelves: PharmacyShelf[] }) {
     <mesh position={[0, 2.5, -7]} receiveShadow><boxGeometry args={[16, 5, 0.2]} /><meshStandardMaterial color="#f7faf8" /></mesh>
     <mesh position={[-8, 2.5, 0]} receiveShadow><boxGeometry args={[0.2, 5, 14]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
     <mesh position={[8, 2.5, 0]} receiveShadow><boxGeometry args={[0.2, 5, 14]} /><meshStandardMaterial color="#f4f8f6" /></mesh>
-    <Sign position={[0, 3.4, 6.8]}>PHARMACY</Sign>
     {otc.map((s, i) => <Shelf3D key={s.id} shelf={s} position={[i < 2 ? -5.1 : 5.1, 0, i % 2 ? 2.7 : 0.4]} onOpen={() => setSelectedShelf(s.id)} />)}
     {rx.map((s, i) => <Shelf3D key={s.id} shelf={s} position={[-5.4 + i * 2.7, 0, -5.8]} onOpen={() => setSelectedShelf(s.id)} />)}
-    <Sign position={[0, 4.4, -6.7]}>RX 處方調劑區</Sign>
     <mesh position={[0, 0.58, -1.75]} castShadow><boxGeometry args={[10.4, 1.15, 1.05]} /><meshStandardMaterial color="#d7c8ad" /></mesh>
     <mesh position={[0, 1.2, -1.75]} castShadow><boxGeometry args={[10.6, 0.12, 1.12]} /><meshStandardMaterial color="#fffdf8" /></mesh>
-    <Sign position={[0, 1.9, -1.65]}>調劑櫃檯</Sign>
     {mode === 'exam' && activePrescriptionId && <group position={[0, 1.34, -1.75]} onClick={(event) => { event.stopPropagation(); if (!examSubmitted) completeAssessment() }}>
       <mesh position={[0, 0.13, 0]} castShadow><boxGeometry args={[1.25, 0.22, 0.72]} /><meshStandardMaterial color={examSubmitted ? '#87958f' : '#173e39'} emissive={examSubmitted ? '#000000' : '#43d2ae'} emissiveIntensity={examSubmitted ? 0 : 0.65} /></mesh>
       <Sign position={[0, 0.4, 0]}>處方箋調劑終端機</Sign>

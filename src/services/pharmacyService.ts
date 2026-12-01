@@ -18,6 +18,7 @@ export interface PharmacyWorkspaceSnapshot {
   violations: AuditViolation[]
   assessmentReport: AssessmentReport | null
   assessmentRecords: AssessmentRecord[]
+  drugCatalog: StockEntry[]
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -114,6 +115,10 @@ export const pharmacyService = {
     }))
     const raw = workspaceResult.data?.snapshot as Omit<PharmacyWorkspaceSnapshot, 'packages'> | undefined
     if (!raw && packages.length === 0) return null
+    const shelves = (raw?.shelves ?? createShelves()).map((shelf) => {
+      const stock = shelf.stock.map((item, index) => ({ ...item, slotIndex: Number.isInteger(item.slotIndex) && item.slotIndex! >= 0 && item.slotIndex! < 12 ? item.slotIndex : index }))
+      return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((item) => item.slotIndex === index)?.id ?? null })) }
+    })
     return {
       packages: raw ? packages : packages.length ? packages : DEFAULT_PACKAGES,
       mode: raw?.mode ?? 'management',
@@ -129,9 +134,10 @@ export const pharmacyService = {
       violations: raw?.violations ?? [],
       assessmentReport: raw?.assessmentReport ?? null,
       assessmentRecords: raw?.assessmentRecords ?? (recordsResult.data ?? []).map((row) => row.record as AssessmentRecord),
+      drugCatalog: raw?.drugCatalog ?? packages.flatMap((pkg) => pkg.stockList.map((drug) => ({ ...drug, quantity: 0 }))),
       staging: raw?.staging ?? [],
       basket: raw?.basket ?? [],
-      shelves: raw?.shelves ?? createShelves(),
+      shelves,
     }
   },
 
@@ -140,6 +146,7 @@ export const pharmacyService = {
     const supabase = getClient()
     const allDrugs = [
       ...snapshot.packages.flatMap((pkg) => pkg.stockList),
+      ...snapshot.drugCatalog,
       ...snapshot.shelves.flatMap((shelf) => shelf.stock),
       ...snapshot.staging,
       ...snapshot.basket,
