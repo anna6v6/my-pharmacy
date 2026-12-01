@@ -1,20 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
+import DrugBox3D from './DrugBox3D'
 import { usePharmacyStore } from './store'
-import { drugColor, drugDisplayName, type PharmacyShelf } from './types/pharmacy'
+import { drugColor, type PharmacyShelf } from './types/pharmacy'
 
 function Sign({ position, children, color = '#eefaf8' }: { position: [number, number, number]; children: string; color?: string }) {
   return <Html position={position} center distanceFactor={13} transform><div className="world-sign" style={{ background: color }}>{children}</div></Html>
-}
-
-function ProductBox({ item, position }: { item: PharmacyShelf['stock'][number]; position: [number, number, number] }) {
-  const [hovered, setHovered] = useState(false)
-  return <mesh position={position} castShadow onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'help' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}>
-    <boxGeometry args={[0.25, 0.28, 0.24]} /><meshStandardMaterial color={drugColor(item)} roughness={0.55} />
-    {hovered && <Html position={[0, 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
-  </mesh>
 }
 
 function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
@@ -22,7 +15,7 @@ function ProductBoxes({ shelf }: { shelf: PharmacyShelf }) {
   return <>{slots.map(({ item, index, n }) => {
     const col = n % 4
     const row = Math.floor(n / 4)
-    return <ProductBox key={`${shelf.id}-${item.id}-${n}`} item={item} position={[-0.57 + col * 0.36, 1.05 + (index % 3) * 0.55 + row * 0.17, 0.04]} />
+    return <DrugBox3D key={`${shelf.id}-${item.id}-${n}`} item={item} position={[-0.57 + col * 0.36, 1.05 + (index % 3) * 0.55 + row * 0.17, 0.04]} />
   })}</>
 }
 
