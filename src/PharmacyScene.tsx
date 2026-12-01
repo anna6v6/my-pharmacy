@@ -4,7 +4,7 @@ import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import DrugBox3D from './DrugBox3D'
 import { usePharmacyStore } from './store'
-import { drugColor, type PharmacyShelf } from './types/pharmacy'
+import { type PharmacyShelf } from './types/pharmacy'
 
 function Sign({ position, children, color = '#eefaf8' }: { position: [number, number, number]; children: string; color?: string }) {
   return <Html position={position} center distanceFactor={13} transform><div className="world-sign" style={{ background: color }}>{children}</div></Html>
