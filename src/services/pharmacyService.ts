@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { DEFAULT_PACKAGES, createShelves, type AssessmentRecord, type AuditViolation, type AssessmentReport, type DrugSpec, type PharmacyShelf, type Prescription, type PrescriptionItem, type StockEntry, type TeachingPackage, type UserMode } from '../types/pharmacy'
+import { DEFAULT_PACKAGES, createShelves, UNLIMITED_QUANTITY, type AssessmentRecord, type AuditViolation, type AssessmentReport, type DrugSpec, type PharmacyShelf, type Prescription, type PrescriptionItem, type StockEntry, type TeachingPackage, type UserMode } from '../types/pharmacy'
 
 export type PharmacyDataMode = 'local' | 'supabase'
 
@@ -18,7 +18,7 @@ export interface PharmacyWorkspaceSnapshot {
   violations: AuditViolation[]
   assessmentReport: AssessmentReport | null
   assessmentRecords: AssessmentRecord[]
-  drugCatalog: StockEntry[]
+  masterDrugs: StockEntry[]
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -43,7 +43,19 @@ function getClient(): SupabaseClient {
 
 function localRead(): PharmacyWorkspaceSnapshot | null {
   const stored = window.localStorage.getItem(CACHE_KEY)
-  return stored ? JSON.parse(stored) as PharmacyWorkspaceSnapshot : null
+  if (!stored) return null
+  const legacy = JSON.parse(stored) as Partial<PharmacyWorkspaceSnapshot> & { drugCatalog?: StockEntry[] }
+  const shelves = (legacy.shelves ?? createShelves()).map((shelf) => {
+    const stock = shelf.stock.map((item, index) => ({ ...item, quantity: UNLIMITED_QUANTITY, slotIndex: item.slotIndex ?? index }))
+    return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((item) => item.slotIndex === index)?.id ?? null })) }
+  })
+  const staging = (legacy.staging ?? []).map((item) => ({ ...item, quantity: UNLIMITED_QUANTITY }))
+  const masterSource = [
+    ...(legacy.masterDrugs ?? []), ...(legacy.drugCatalog ?? []), ...(legacy.packages ?? []).flatMap((pkg) => pkg.stockList),
+    ...staging, ...shelves.flatMap((shelf) => shelf.stock), ...(legacy.basket ?? []),
+  ]
+  const masterDrugs = Array.from(new Map(masterSource.map((drug) => [drug.id, { ...drug, quantity: UNLIMITED_QUANTITY }])).values())
+  return { ...legacy, packages: legacy.packages ?? DEFAULT_PACKAGES, masterDrugs, staging, shelves } as PharmacyWorkspaceSnapshot
 }
 
 function localWrite(snapshot: PharmacyWorkspaceSnapshot): void {
@@ -113,12 +125,18 @@ export const pharmacyService = {
       id: String(row.id), code: String(row.code), title: String(row.title),
       stockList: stockByPackage.get(String(row.id)) ?? [], prescriptions: prescriptionsByPackage.get(String(row.id)) ?? [],
     }))
-    const raw = workspaceResult.data?.snapshot as Omit<PharmacyWorkspaceSnapshot, 'packages'> | undefined
+    const raw = workspaceResult.data?.snapshot as (Partial<PharmacyWorkspaceSnapshot> & { drugCatalog?: StockEntry[] }) | undefined
     if (!raw && packages.length === 0) return null
     const shelves = (raw?.shelves ?? createShelves()).map((shelf) => {
-      const stock = shelf.stock.map((item, index) => ({ ...item, slotIndex: Number.isInteger(item.slotIndex) && item.slotIndex! >= 0 && item.slotIndex! < 12 ? item.slotIndex : index }))
+      const stock = shelf.stock.map((item, index) => ({ ...item, quantity: UNLIMITED_QUANTITY, slotIndex: Number.isInteger(item.slotIndex) && item.slotIndex! >= 0 && item.slotIndex! < 12 ? item.slotIndex : index }))
       return { ...shelf, stock, slots: Array.from({ length: 12 }, (_, index) => ({ index, itemId: stock.find((item) => item.slotIndex === index)?.id ?? null })) }
     })
+    const staging = (raw?.staging ?? []).map((drug) => ({ ...drug, quantity: UNLIMITED_QUANTITY }))
+    const masterSource = [
+      ...(raw?.masterDrugs ?? []), ...(raw?.drugCatalog ?? []), ...packages.flatMap((pkg) => pkg.stockList),
+      ...staging, ...shelves.flatMap((shelf) => shelf.stock), ...(raw?.basket ?? []),
+    ]
+    const masterDrugs = Array.from(new Map(masterSource.map((drug) => [drug.id, { ...drug, quantity: UNLIMITED_QUANTITY }])).values())
     return {
       packages: raw ? packages : packages.length ? packages : DEFAULT_PACKAGES,
       mode: raw?.mode ?? 'management',
@@ -134,8 +152,8 @@ export const pharmacyService = {
       violations: raw?.violations ?? [],
       assessmentReport: raw?.assessmentReport ?? null,
       assessmentRecords: raw?.assessmentRecords ?? (recordsResult.data ?? []).map((row) => row.record as AssessmentRecord),
-      drugCatalog: raw?.drugCatalog ?? packages.flatMap((pkg) => pkg.stockList.map((drug) => ({ ...drug, quantity: 0 }))),
-      staging: raw?.staging ?? [],
+      masterDrugs,
+      staging,
       basket: raw?.basket ?? [],
       shelves,
     }
@@ -146,7 +164,7 @@ export const pharmacyService = {
     const supabase = getClient()
     const allDrugs = [
       ...snapshot.packages.flatMap((pkg) => pkg.stockList),
-      ...snapshot.drugCatalog,
+      ...snapshot.masterDrugs,
       ...snapshot.shelves.flatMap((shelf) => shelf.stock),
       ...snapshot.staging,
       ...snapshot.basket,
@@ -162,7 +180,7 @@ export const pharmacyService = {
       indications: drug.indications ?? null,
       photo_url: drug.photoUrl ?? null,
       category: drug.category,
-      quantity: drug.quantity,
+      quantity: Math.max(0, drug.quantity),
       box_color: drug.boxColor ?? null,
     }))
     if (drugRows.length) {
@@ -189,7 +207,7 @@ export const pharmacyService = {
       ? await supabase.from('teaching_packages').delete().not('id', 'in', `(${existingPackageIds})`)
       : await supabase.from('teaching_packages').delete().neq('id', '')
     throwIfError(stalePackages.error)
-    const packageStockRows = snapshot.packages.flatMap((pkg) => pkg.stockList.map((drug, sort_order) => ({ package_id: pkg.id, drug_id: drug.id, quantity: drug.quantity, sort_order })))
+    const packageStockRows = snapshot.packages.flatMap((pkg) => pkg.stockList.map((drug, sort_order) => ({ package_id: pkg.id, drug_id: drug.id, quantity: Math.max(0, drug.quantity), sort_order })))
     if (packageStockRows.length) {
       const result = await supabase.from('package_stock').insert(packageStockRows)
       throwIfError(result.error)

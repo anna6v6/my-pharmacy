@@ -17,11 +17,11 @@ export function evaluatePerformance(input: EvaluatePerformanceInput): Assessment
   const lines = prescription?.items ?? []
   const allStock = [...staging, ...shelves.flatMap((shelf) => shelf.stock), ...basket]
   const expectedStock = teachingPackage?.stockList ?? []
-  const stockExpected = expectedStock.reduce((sum, drug) => sum + drug.quantity, 0)
-  const stockPresent = expectedStock.reduce((sum, drug) => {
-    const count = allStock.filter((entry) => entry.id === drug.id).reduce((total, entry) => total + entry.quantity, 0)
-    return sum + Math.min(drug.quantity, count)
-  }, 0)
+  const stockExpected = expectedStock.length
+  const stockPresent = expectedStock.filter((drug) => allStock.some((entry) => entry.id === drug.id
+    || (entry.genericName.trim().toLowerCase() === drug.genericName.trim().toLowerCase()
+      && entry.dosage.trim().toLowerCase() === drug.dosage.trim().toLowerCase()
+      && entry.dosageForm === drug.dosageForm))).length
   const stockingScore = stockExpected ? Math.round((stockPresent / stockExpected) * 20) : 0
 
   const shelvingPenalty = violations.reduce((sum, violation) => sum + (violation.isResolved ? Math.ceil(violation.deduction / 2) : violation.deduction), 0)

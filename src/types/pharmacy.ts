@@ -2,6 +2,8 @@ export type DrugCategory = 'OTC' | 'RX'
 export type MedicineCategory = DrugCategory
 export type UserMode = 'management' | 'exam'
 export type Room = 'pharmacy' | 'warehouse'
+/** -1 represents a reusable, unlimited stock/catalog item. Basket quantities stay finite. */
+export const UNLIMITED_QUANTITY = -1
 
 export const DOSAGE_FORMS = [
   '一般錠劑', '咀嚼錠', '口溶錠', '舌下錠', '發泡錠', '膠囊', '散劑（藥粉）', '口服液劑',
@@ -131,7 +133,11 @@ export interface InteractionState {
 }
 
 export function drugDisplayName(drug: Pick<DrugSpec, 'genericName' | 'brandName' | 'dosage'>): string {
-  return `${drug.brandName?.trim() || drug.genericName} ${drug.dosage}`.trim()
+  return `${drug.genericName} ${drug.dosage}`.trim()
+}
+
+export function drugBrandSubtitle(drug: Pick<DrugSpec, 'brandName'>): string {
+  return drug.brandName?.trim() ? `商品名：${drug.brandName.trim()}` : '未填寫商品名'
 }
 
 export function drugColor(drug: Pick<DrugSpec, 'boxColor' | 'category'>): string {
