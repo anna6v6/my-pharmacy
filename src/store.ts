@@ -30,6 +30,7 @@ interface PharmacyStore {
   removePackage: (id: string) => void
   importPackage: (code: string) => boolean
   addManualStock: (item: MedicineDefinition) => void
+  updateDrugPhoto: (medicineId: string, photoUrl: string | undefined) => void
   stockShelf: (shelfId: string, medicineId: string, quantity: number) => 'ok' | 'wrong-category-blocked' | 'missing-stock'
   takeFromShelf: (shelfId: string, medicineId: string, quantity: number) => void
   returnFromBasket: (medicineId: string, quantity: number) => void
@@ -70,6 +71,15 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     return true
   },
   addManualStock: (item) => set((state) => ({ staging: addQuantity(state.staging, { ...item }) })),
+  updateDrugPhoto: (medicineId, photoUrl) => set((state) => {
+    const updateDrug = (drug: StockEntry): StockEntry => drug.id === medicineId ? { ...drug, photoUrl } : drug
+    return {
+      packages: state.packages.map((pkg) => ({ ...pkg, stockList: pkg.stockList.map(updateDrug) })),
+      shelves: state.shelves.map((shelf) => ({ ...shelf, stock: shelf.stock.map(updateDrug) })),
+      staging: state.staging.map(updateDrug),
+      basket: state.basket.map(updateDrug),
+    }
+  }),
   stockShelf: (shelfId, medicineId, quantity) => {
     const state = get()
     const shelf = state.shelves.find((item) => item.id === shelfId)
