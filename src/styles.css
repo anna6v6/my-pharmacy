@@ -38,4 +38,21 @@
 .score-breakdown b{min-width:42px;text-align:right;color:#40695d}.score-breakdown b small{color:#9aa9a3;font-size:9px}
 .score-summary{display:flex;align-items:baseline;gap:4px;margin-bottom:18px}.score-summary strong{font-size:42px;color:#438f7e}.score-summary>span{color:#91a39b}.score-summary small{margin-left:auto;color:#7d9289;font-size:10px}
 .feedback-box,.audit-list{margin-top:16px;padding:12px;border-radius:10px;background:#f5f8f6}.feedback-box h3,.audit-list h3{margin:0 0 9px;color:#4e6a60;font-size:11px}.feedback-box p{margin:6px 0;color:#8b6b5e;font-size:10px;line-height:1.5}.audit-list h3{display:flex;justify-content:space-between}.audit-list h3 span{font-size:9px;color:#9aa8a2;font-weight:400}.audit-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #e8efeb;color:#75877f;font-size:9px}.audit-row b{margin-left:auto;color:#b46e55}.audit-state{padding:3px 5px;border-radius:5px;background:#fff0e8;color:#b46e55;white-space:nowrap}.audit-state.resolved{background:#eaf6ef;color:#4b9479}
+.warehouse-panel{max-height:calc(100dvh - 100px);overflow:auto}
+.tabs{flex-wrap:wrap}
+.inventory-tab{min-width:0}
+.inventory-tools{display:flex;align-items:end;gap:10px}
+.inventory-category{width:125px;flex:none}
+.inventory-summary{margin:10px 0;color:#92a29b;font-size:9px}
+.warehouse-inventory-list{display:flex;flex-direction:column;gap:7px;max-height:390px;overflow:auto;padding-right:3px}
+.warehouse-inventory-row{display:grid;grid-template-columns:12px minmax(120px,1.2fr) minmax(130px,1fr) auto auto;align-items:center;gap:9px;padding:9px;border:1px solid #e7efeb;border-radius:9px;background:#fff}
+.warehouse-inventory-row>i{width:11px;height:11px;border-radius:3px}
+.inventory-drug-name{display:flex;flex-direction:column;gap:4px;min-width:0;color:#536e64;font-size:10px}
+.inventory-drug-name strong,.inventory-drug-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inventory-drug-name small{color:#96a59e;font-size:8px}
+.inventory-locations{display:flex;flex-wrap:wrap;gap:4px}
+.inventory-locations span{padding:3px 5px;border-radius:5px;background:#f1f6f3;color:#758a80;font-size:8px;white-space:nowrap}
+.inventory-total{color:#4f8977;font-size:9px;white-space:nowrap}
+.inventory-edit-button{height:31px;padding:0 8px;font-size:9px}
+@media(max-width:560px){.warehouse-inventory-row{grid-template-columns:12px 1fr auto;gap:7px}.inventory-drug-name{grid-column:2}.inventory-locations{grid-column:2}.inventory-total{grid-column:3;grid-row:1}.inventory-edit-button{grid-column:3;grid-row:2}.inventory-category{width:105px}.inventory-tools{align-items:stretch}}
 
