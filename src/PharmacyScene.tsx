@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { usePharmacyStore } from './store'
-import type { PharmacyShelf } from './types'
+import { drugColor, drugDisplayName, type PharmacyShelf } from './types/pharmacy'
 
 function Sign({ position, children, color = '#eefaf8' }: { position: [number, number, number]; children: string; color?: string }) {
   return <Html position={position} center distanceFactor={13} transform><div className="world-sign" style={{ background: color }}>{children}</div></Html>
@@ -12,8 +12,8 @@ function Sign({ position, children, color = '#eefaf8' }: { position: [number, nu
 function ProductBox({ item, position }: { item: PharmacyShelf['stock'][number]; position: [number, number, number] }) {
   const [hovered, setHovered] = useState(false)
   return <mesh position={position} castShadow onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'help' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}>
-    <boxGeometry args={[0.25, 0.28, 0.24]} /><meshStandardMaterial color={item.color} roughness={0.55} />
-    {hovered && <Html position={[0, 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{item.name} · 架上 {item.quantity} 件</span></Html>}
+    <boxGeometry args={[0.25, 0.28, 0.24]} /><meshStandardMaterial color={drugColor(item)} roughness={0.55} />
+    {hovered && <Html position={[0, 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
   </mesh>
 }
 

@@ -1,0 +1,137 @@
+export type DrugCategory = 'OTC' | 'RX'
+export type MedicineCategory = DrugCategory
+export type UserMode = 'teacher' | 'student'
+export type Room = 'pharmacy' | 'warehouse'
+
+/** Drug specification used by teaching packages and all inventory locations. */
+export interface DrugSpec {
+  id: string
+  genericName: string
+  dosage: string
+  dosageForm: string
+  brandName?: string
+  indications?: string
+  photoUrl?: string
+  category: DrugCategory
+  quantity: number
+  boxColor?: string
+}
+
+export type DrugItem = DrugSpec
+export type MedicineDefinition = DrugSpec
+
+export interface PrescriptionItem {
+  drugId: string
+  drugName: string
+  requiredCategory: DrugCategory
+  dosageInstruction: string
+  requiredQuantity: number
+}
+
+export interface Prescription {
+  id: string
+  patientName: string
+  patientAge: number
+  diagnosis: string
+  items: PrescriptionItem[]
+}
+
+export interface TeachingPackage {
+  id: string
+  code: string
+  title: string
+  stockList: DrugItem[]
+  prescriptions: Prescription[]
+}
+
+export interface StockEntry extends Omit<DrugSpec, 'quantity'> {
+  quantity: number
+}
+
+export interface PharmacyShelf {
+  id: string
+  label: string
+  category: DrugCategory
+  stock: StockEntry[]
+}
+
+export interface AuditViolation {
+  id: string
+  timestamp: number
+  type: 'MISPLACEMENT_RX_IN_OTC' | 'MISPLACEMENT_OTC_IN_RX'
+  drugName: string
+  shelfId: string
+  deduction: number
+  isResolved: boolean
+}
+
+export interface AssessmentReport {
+  totalScore: number
+  breakdown: {
+    stockingScore: number
+    shelvingScore: number
+    dispensingAccuracyScore: number
+    quantityAccuracyScore: number
+  }
+  violations: AuditViolation[]
+  dispensingErrors: string[]
+}
+
+export interface InteractionState {
+  selectedShelfId: string | null
+  room: Room
+  mode: UserMode
+  showTeacherPanel: boolean
+  showCart: boolean
+  activePackageId: string | null
+  activePrescriptionId: string | null
+  wrongShelfPolicy: 'block' | 'allow'
+  errorCount: number
+  violations: AuditViolation[]
+  assessmentReport: AssessmentReport | null
+  staging: StockEntry[]
+  basket: StockEntry[]
+  shelves: PharmacyShelf[]
+}
+
+export function drugDisplayName(drug: Pick<DrugSpec, 'genericName' | 'brandName' | 'dosage'>): string {
+  return `${drug.brandName?.trim() || drug.genericName} ${drug.dosage}`.trim()
+}
+
+export function drugColor(drug: Pick<DrugSpec, 'boxColor' | 'category'>): string {
+  return drug.boxColor || (drug.category === 'RX' ? '#687ab8' : '#59a99b')
+}
+
+export const DEFAULT_PACKAGES: TeachingPackage[] = [
+  {
+    id: 'pkg-pharm-101', code: 'PHARM-101', title: '基礎感冒與止痛用藥練習',
+    stockList: [
+      { id: 'p101-a', genericName: 'Acetaminophen', brandName: '普拿疼', dosage: '500mg', dosageForm: '膜衣錠', indications: '退燒、緩解疼痛', category: 'OTC', quantity: 10, boxColor: '#36a3a5' },
+      { id: 'p101-b', genericName: 'Cold combination', brandName: '綜合感冒膠囊', dosage: '標準劑量', dosageForm: '膠囊', indications: '緩解感冒症狀', category: 'OTC', quantity: 8, boxColor: '#e7a74c' },
+      { id: 'p101-c', genericName: 'Amoxicillin', brandName: '阿莫西林', dosage: '250mg', dosageForm: '膠囊', indications: '依醫囑使用', category: 'RX', quantity: 6, boxColor: '#6d7dc4' },
+    ],
+    prescriptions: [{ id: 'rx-p101-001', patientName: '林同學', patientAge: 22, diagnosis: '上呼吸道感染', items: [
+      { drugId: 'p101-a', drugName: '普拿疼 500mg', requiredCategory: 'OTC', dosageInstruction: '1 tab TID x 3 days', requiredQuantity: 3 },
+      { drugId: 'p101-c', drugName: '阿莫西林 250mg', requiredCategory: 'RX', dosageInstruction: '1 cap TID x 3 days', requiredQuantity: 9 },
+    ] }],
+  },
+  {
+    id: 'pkg-cold-2026', code: 'COLD-2026', title: '呼吸道照護與處方調劑',
+    stockList: [
+      { id: 'c2026-a', genericName: 'Dextromethorphan', brandName: '止咳化痰糖漿', dosage: '15mg/5mL', dosageForm: '口服懸液劑', indications: '緩解咳嗽', category: 'OTC', quantity: 5, boxColor: '#54a879' },
+      { id: 'c2026-b', genericName: 'Loratadine', brandName: '抗組織胺錠', dosage: '10mg', dosageForm: '錠劑', indications: '緩解過敏症狀', category: 'OTC', quantity: 9, boxColor: '#de7e67' },
+      { id: 'c2026-c', genericName: 'Salbutamol', brandName: '支氣管擴張錠', dosage: '4mg', dosageForm: '錠劑', indications: '依醫囑使用', category: 'RX', quantity: 8, boxColor: '#8173bd' },
+    ],
+    prescriptions: [{ id: 'rx-cold-001', patientName: '陳先生', patientAge: 35, diagnosis: '咳嗽與支氣管不適', items: [
+      { drugId: 'c2026-a', drugName: '止咳化痰糖漿 15mg/5mL', requiredCategory: 'OTC', dosageInstruction: '10 mL TID x 5 days', requiredQuantity: 2 },
+      { drugId: 'c2026-c', drugName: '支氣管擴張錠 4mg', requiredCategory: 'RX', dosageInstruction: '1 tab BID x 4 days', requiredQuantity: 8 },
+    ] }],
+  },
+]
+
+export function createShelves(): PharmacyShelf[] {
+  const otcShelves: PharmacyShelf[] = [1, 2, 3, 4].map((n) => ({ id: `OTC-${String(n).padStart(2, '0')}`, label: `OTC-${String(n).padStart(2, '0')}`, category: 'OTC', stock: [] }))
+  const rxShelves: PharmacyShelf[] = [1, 2, 3, 4, 5].map((n) => ({ id: `RX-${String(n).padStart(2, '0')}`, label: `RX-${String(n).padStart(2, '0')}`, category: 'RX', stock: [] }))
+  return [...otcShelves, ...rxShelves]
+}
+

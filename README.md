@@ -1,6 +1,6 @@
 # PharmaLab｜3D 模擬藥局教學系統
 
-以 React、TypeScript、Vite、React Three Fiber、Drei 與 Zustand 建立的互動式藥局教學原型。教材包、待上架庫存、藥架與調劑籃會保存於瀏覽器 `localStorage`（key：`pharmalab-state`）。
+以 React、TypeScript、Vite、Tailwind CSS、React Three Fiber、Drei、Zustand 與 Supabase 建立的互動式藥局教學系統。未設定雲端環境變數時，自動使用 `localStorage`；圖片在本機模式以 Base64 保存。
 
 ## 系統架構
 
@@ -9,9 +9,15 @@ src/
 ├── App.tsx             # 教師／學生 UI、教材管理、倉庫、藥架與調劑籃流程
 ├── PharmacyScene.tsx   # R3F 藥局與倉庫、貨架模型、標籤、漫遊控制器
 ├── store.ts            # Zustand domain actions 與 localStorage persist
-├── types.ts            # 藥品、教材包、藥架與互動狀態型別
+├── types/pharmacy.ts   # 藥品、處方、教材包、稽核與成績資料型別
+├── api/pharmacyService.ts # Supabase／localStorage 雙模式資料服務
 ├── main.tsx            # React entry
+├── tailwind.css        # Tailwind layers
 └── styles.css          # 明亮醫療風格 HUD、表單與操作面板
+tailwind.config.js       # Tailwind content/theme 設定
+postcss.config.js        # Tailwind 與 Autoprefixer
+supabase_schema.sql      # PostgreSQL 資料表、RLS 與 Storage bucket
+.env.example             # Supabase 環境變數範本
 ```
 
 ### 狀態資料結構（TypeScript）
@@ -21,15 +27,20 @@ export type MedicineCategory = 'OTC' | 'RX'
 export type UserMode = 'teacher' | 'student'
 export type Room = 'pharmacy' | 'warehouse'
 
-export interface MedicineDefinition {
+export interface DrugSpec {
   id: string
-  name: string
+  genericName: string
+  dosage: string
+  dosageForm: string
+  brandName?: string
+  indications?: string
+  photoUrl?: string
   category: MedicineCategory
   quantity: number
-  color: string
+  boxColor?: string
 }
 
-export type DrugItem = MedicineDefinition
+export type DrugItem = DrugSpec
 
 export interface TeachingPackage {
   id: string
@@ -77,7 +88,7 @@ export interface AssessmentReport {
   dispensingErrors: string[]
 }
 
-export interface StockEntry extends Omit<MedicineDefinition, 'quantity'> {
+export interface StockEntry extends Omit<DrugSpec, 'quantity'> {
   quantity: number
 }
 
@@ -108,6 +119,8 @@ export interface InteractionState {
 
 `InteractionState` 是 UI／領域狀態的文件化形狀；`PharmacyStore` 在 [src/store.ts](src/store.ts) 擴充套件包集合和領域操作。上架／拿取採用藥品 ID 合併數量，藥架分類錯誤則依 `wrongShelfPolicy` 阻擋或允許並累計錯誤。
 
+雲端資料存取集中於 [src/api/pharmacyService.ts](src/api/pharmacyService.ts)。Supabase 模式將教材包、藥品規格、工作區庫存、稽核與最新成績同步至 PostgreSQL，圖片上傳至 `drug-photos` bucket；本機模式透過同一服務介面保存 JSON 與 Base64 圖片。
+
 ## 功能
 
 - 明亮現代藥局場景：入口、四座 OTC 藥架、調劑櫃檯、五座 RX 藥架、倉庫門與倉庫貨架。
@@ -117,6 +130,7 @@ export interface InteractionState {
 - 點選藥架開啟操作面板；錯誤分類會阻擋或記錄，架上藥品可拿取，3D 藥盒有懸停藥名提示。
 - 處方任務可核對病患、診斷、用法與藥品數量；提交後依進貨、上架、藥品與數量正確度結算 100 分制報告，並列出錯架稽核與修正狀態。
 - 教材包與所有教學庫存使用 Zustand persist 保存於瀏覽器。
+- 藥品學名、劑量、劑型為必填；商品名、適應症、圖片與盒色可選填。雲端模式會將圖片上傳至 Supabase Storage。
 
 ## 安裝與啟動
 
@@ -132,5 +146,13 @@ npm run build
 npm run preview
 ```
 
-首次在本機執行前需安裝 `package.json` 列出的依賴。教材資料目前保存在各瀏覽器本機，尚未同步至伺服器或跨學生帳號共享。
+首次在本機執行前需安裝 `package.json` 列出的依賴。未提供 Supabase 設定時，資料保存在本機瀏覽器。
+
+## Supabase 雲端模式
+
+1. 建立 Supabase 專案，將 `.env.example` 複製為 `.env.local`，填入 `VITE_SUPABASE_URL` 與 `VITE_SUPABASE_ANON_KEY`。
+2. 在 Supabase SQL Editor 執行根目錄的 `supabase_schema.sql`。
+3. 執行 `npm run dev`。設定 `VITE_SUPABASE_URL` 後應用程式會使用雲端資料庫與 Storage；未設定時使用本機模式。
+
+SQL 目前包含免登入教室展示用的 anon 讀寫政策，方便快速試用。正式公開部署前，請改用 Supabase Auth、教師／學生角色與 workspace 權限政策，避免匿名使用者修改共用資料。
 

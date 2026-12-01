@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createShelves, DEFAULT_PACKAGES, type AssessmentReport, type AuditViolation, type MedicineDefinition, type PharmacyShelf, type StockEntry, type TeachingPackage, type UserMode } from './types'
+import { createShelves, DEFAULT_PACKAGES, drugDisplayName, type AssessmentReport, type AuditViolation, type DrugSpec, type MedicineDefinition, type PharmacyShelf, type StockEntry, type TeachingPackage, type UserMode } from './types/pharmacy'
 
 interface PharmacyStore {
   packages: TeachingPackage[]
   mode: UserMode
   room: 'pharmacy' | 'warehouse'
   selectedShelfId: string | null
+  activePackageId: string | null
+  activePrescriptionId: string | null
   showTeacherPanel: boolean
   showCart: boolean
   wrongShelfPolicy: 'block' | 'allow'
@@ -79,7 +81,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: Date.now(),
       type: item.category === 'RX' ? 'MISPLACEMENT_RX_IN_OTC' : 'MISPLACEMENT_OTC_IN_RX',
-      drugName: item.name, shelfId, deduction: 5, isResolved: false,
+      drugName: drugDisplayName(item), shelfId, deduction: 5, isResolved: false,
     } : null
     set((current) => ({
       staging: current.staging.map((entry) => entry.id === medicineId ? { ...entry, quantity: entry.quantity - quantity } : entry).filter((entry) => entry.quantity > 0),
@@ -97,7 +99,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     return {
       shelves: state.shelves.map((entry) => entry.id === shelfId ? { ...entry, stock: entry.stock.map((stock) => stock.id === medicineId ? { ...stock, quantity: stock.quantity - quantity } : stock).filter((stock) => stock.quantity > 0) } : entry),
       basket: addQuantity(state.basket, { ...item, quantity }),
-      violations: remaining === 0 ? state.violations.map((violation) => violation.shelfId === shelfId && violation.drugName === item.name ? { ...violation, isResolved: true } : violation) : state.violations,
+      violations: remaining === 0 ? state.violations.map((violation) => violation.shelfId === shelfId && violation.drugName === drugDisplayName(item) ? { ...violation, isResolved: true } : violation) : state.violations,
     }
   }),
   returnFromBasket: (medicineId, quantity) => set((state) => ({
@@ -114,7 +116,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
     let correctDrugs = 0
     let correctQuantities = 0
     for (const line of lines) {
-      const actual = state.basket.filter((item) => item.id === line.drugId || item.name === line.drugName)
+      const actual = state.basket.filter((item) => item.id === line.drugId || drugDisplayName(item) === line.drugName)
       const actualQuantity = actual.reduce((total, item) => total + item.quantity, 0)
       const categoryMatches = actual.some((item) => item.category === line.requiredCategory)
       if (actual.length > 0 && categoryMatches) correctDrugs += 1
@@ -123,7 +125,8 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
       else errors.push(`${line.drugName}應拿 ${line.requiredQuantity} 件，實際拿取 ${actualQuantity} 件。`)
     }
     const requiredIds = new Set(lines.map((item) => item.drugId))
-    state.basket.filter((item) => !requiredIds.has(item.id) && !lines.some((line) => line.drugName === item.name)).forEach((item) => errors.push(`${item.name}不在此張處方內，實際多拿 ${item.quantity} 件。`))
+    const extras = state.basket.filter((item) => !requiredIds.has(item.id) && !lines.some((line) => line.drugName === drugDisplayName(item)))
+    extras.forEach((item) => errors.push(`${drugDisplayName(item)}不在此張處方內，實際多拿 ${item.quantity} 件。`))
     const lineCount = Math.max(1, lines.length)
     const unresolved = state.violations.filter((violation) => !violation.isResolved)
     const report: AssessmentReport = {
@@ -131,7 +134,7 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
       breakdown: {
         stockingScore: pkg ? 20 : 0,
         shelvingScore: Math.max(0, 20 - unresolved.reduce((total, violation) => total + violation.deduction, 0)),
-        dispensingAccuracyScore: Math.round((correctDrugs / lineCount) * 35),
+        dispensingAccuracyScore: Math.max(0, Math.round((correctDrugs / lineCount) * 35) - extras.length * 5),
         quantityAccuracyScore: Math.round((correctQuantities / lineCount) * 25),
       },
       violations: state.violations.map((violation) => ({ ...violation })),
@@ -144,21 +147,47 @@ export const usePharmacyStore = create<PharmacyStore>()(persist((set, get) => ({
   clearAssessment: () => set({ assessmentReport: null }),
 }), {
   name: 'pharmalab-state',
-  version: 2,
+  version: 3,
   migrate: (persisted, version) => {
     const old = persisted as Partial<PharmacyStore>
-    if (version < 2) {
+    if (version >= 3) return old as PharmacyStore
+    const normalizeDrug = (value: unknown): DrugSpec => {
+      const drug = (value ?? {}) as Partial<DrugSpec> & { name?: string; color?: string }
       return {
-        ...old,
-        packages: (old.packages ?? DEFAULT_PACKAGES).map((pkg) => {
-          const legacy = pkg as TeachingPackage & { name?: string; medicines?: MedicineDefinition[] }
-          const defaultPackage = DEFAULT_PACKAGES.find((item) => item.code === legacy.code)
-          return { ...legacy, title: legacy.title ?? legacy.name ?? defaultPackage?.title ?? '未命名教材', stockList: legacy.stockList ?? legacy.medicines ?? defaultPackage?.stockList ?? [], prescriptions: legacy.prescriptions ?? defaultPackage?.prescriptions ?? [] }
-        }),
-        violations: [], assessmentReport: null, activePackageId: null, activePrescriptionId: null,
-      } as PharmacyStore
+        id: drug.id ?? `${Date.now()}-migrated`,
+        genericName: drug.genericName ?? drug.name ?? '未命名藥品',
+        dosage: drug.dosage ?? '未標示',
+        dosageForm: drug.dosageForm ?? '未標示',
+        brandName: drug.brandName ?? drug.name,
+        indications: drug.indications,
+        photoUrl: drug.photoUrl,
+        category: drug.category ?? 'OTC',
+        quantity: drug.quantity ?? 0,
+        boxColor: drug.boxColor ?? drug.color,
+      }
     }
-    return old as PharmacyStore
+    const packages = (old.packages ?? DEFAULT_PACKAGES).map((pkg) => {
+      const legacy = pkg as TeachingPackage & { name?: string; medicines?: MedicineDefinition[] }
+      const defaults = DEFAULT_PACKAGES.find((item) => item.code === legacy.code)
+      return {
+        id: legacy.id,
+        code: legacy.code,
+        title: legacy.title ?? legacy.name ?? defaults?.title ?? '未命名教材',
+        stockList: (legacy.stockList ?? legacy.medicines ?? defaults?.stockList ?? []).map(normalizeDrug),
+        prescriptions: legacy.prescriptions ?? defaults?.prescriptions ?? [],
+      }
+    })
+    const normalizeStock = (items?: StockEntry[]) => (items ?? []).map(normalizeDrug)
+    return {
+      ...old,
+      packages,
+      shelves: (old.shelves ?? createShelves()).map((shelf) => ({ ...shelf, stock: normalizeStock(shelf.stock) })),
+      staging: normalizeStock(old.staging),
+      basket: normalizeStock(old.basket),
+      violations: old.violations ?? [], assessmentReport: old.assessmentReport ?? null,
+      activePackageId: old.activePackageId ?? null,
+      activePrescriptionId: old.activePrescriptionId ?? packages[0]?.prescriptions[0]?.id ?? null,
+    } as PharmacyStore
   },
 }))
 
