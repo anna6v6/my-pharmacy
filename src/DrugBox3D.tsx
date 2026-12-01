@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { drugColor, drugDisplayName, type DrugSpec } from './types/pharmacy'
+import { usePharmacyStore } from './store'
 
 type DrugBox3DProps = {
   item: DrugSpec
@@ -166,6 +167,7 @@ function getBoxMaterials(item: DrugSpec, labelTexture: THREE.Texture): THREE.Mat
 
 export default function DrugBox3D({ item, position }: DrugBox3DProps) {
   const [hovered, setHovered] = useState(false)
+  const isAnyModalOpen = usePharmacyStore((state) => state.isAnyModalOpen)
   const [photoTexture, setPhotoTexture] = useState<THREE.Texture | null>(null)
   const labelTexture = useMemo(() => getLabelTexture(item), [item.genericName, item.dosage, item.dosageForm, item.category, item.boxColor])
   const frontTexture = photoTexture ?? labelTexture
@@ -184,7 +186,7 @@ export default function DrugBox3D({ item, position }: DrugBox3DProps) {
 
   return <mesh position={position} castShadow material={materials} onPointerOver={(event) => { event.stopPropagation(); setHovered(true); document.body.style.cursor = 'help' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}>
     <boxGeometry args={[0.25, 0.28, 0.24]} />
-    {hovered && <Html position={[0, 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
+    {hovered && !isAnyModalOpen && <Html position={[0, 0.24, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
   </mesh>
 }
 
