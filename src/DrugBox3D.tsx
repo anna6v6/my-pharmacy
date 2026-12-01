@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
-import { drugColor, drugDisplayName, type DrugSpec } from './types/pharmacy'
+import { drugBrandSubtitle, drugColor, drugDisplayName, type DrugSpec } from './types/pharmacy'
 import { usePharmacyStore } from './store'
 
 type DrugBox3DProps = {
@@ -89,7 +89,7 @@ function wrapText(context: CanvasRenderingContext2D, value: string, maxWidth: nu
 
 function getLabelTexture(item: DrugSpec): THREE.CanvasTexture {
   const color = drugColor(item)
-  const key = [item.genericName, item.dosage, item.dosageForm, color, item.category].join('|')
+  const key = [item.genericName, item.brandName ?? '', item.dosage, item.dosageForm, color, item.category].join('|')
   const existing = labelTextureCache.get(key)
   if (existing) return existing
 
@@ -129,6 +129,10 @@ function getLabelTexture(item: DrugSpec): THREE.CanvasTexture {
   const lineHeight = fontSize * 1.18
   const titleStart = 244 - ((lines.length - 1) * lineHeight) / 2
   lines.slice(0, 3).forEach((line, index) => context.fillText(line, 256, titleStart + index * lineHeight, 420))
+
+  context.fillStyle = '#72827c'
+  context.font = '22px Arial, "Noto Sans TC", sans-serif'
+  context.fillText(drugBrandSubtitle(item), 256, 322, 420)
 
   context.strokeStyle = rx ? '#efd9d6' : 'rgba(255,255,255,0.72)'
   context.lineWidth = 2
@@ -171,7 +175,7 @@ export default function DrugBox3D({ item, position }: DrugBox3DProps) {
     state.selectedShelfId || state.showTeacherPanel || state.showCart || state.assessmentReport || state.room === 'warehouse',
   ))
   const [photoTexture, setPhotoTexture] = useState<THREE.Texture | null>(null)
-  const labelTexture = useMemo(() => getLabelTexture(item), [item.genericName, item.dosage, item.dosageForm, item.category, item.boxColor])
+  const labelTexture = useMemo(() => getLabelTexture(item), [item.genericName, item.brandName, item.dosage, item.dosageForm, item.category, item.boxColor])
   const frontTexture = photoTexture ?? labelTexture
   const materials = getBoxMaterials(item, frontTexture)
 
@@ -188,7 +192,7 @@ export default function DrugBox3D({ item, position }: DrugBox3DProps) {
 
   return <mesh position={position} castShadow material={materials} onPointerOver={(event) => { event.stopPropagation(); setHovered(true); document.body.style.cursor = 'help' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}>
     <boxGeometry args={[0.25, 0.28, 0.24]} />
-    {hovered && !isAnyModalOpen && <Html position={[0, 0.24, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}><span className="product-tip-visible">{drugDisplayName(item)} · 架上 {item.quantity} 件</span></Html>}
+    {hovered && !isAnyModalOpen && <Html position={[0, 0.24, 0]} center distanceFactor={8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}><span className="product-tip-visible"><strong>{drugDisplayName(item)}</strong><small>{drugBrandSubtitle(item)} · ∞ 常駐供應</small></span></Html>}
   </mesh>
 }
 
