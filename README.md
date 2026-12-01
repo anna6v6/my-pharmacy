@@ -29,11 +29,52 @@ export interface MedicineDefinition {
   color: string
 }
 
+export type DrugItem = MedicineDefinition
+
 export interface TeachingPackage {
   id: string
   code: string
-  name: string
-  medicines: MedicineDefinition[]
+  title: string
+  stockList: DrugItem[]
+  prescriptions: Prescription[]
+}
+
+export interface PrescriptionItem {
+  drugId: string
+  drugName: string
+  requiredCategory: 'OTC' | 'RX'
+  dosageInstruction: string
+  requiredQuantity: number
+}
+
+export interface Prescription {
+  id: string
+  patientName: string
+  patientAge: number
+  diagnosis: string
+  items: PrescriptionItem[]
+}
+
+export interface AuditViolation {
+  id: string
+  timestamp: number
+  type: 'MISPLACEMENT_RX_IN_OTC' | 'MISPLACEMENT_OTC_IN_RX'
+  drugName: string
+  shelfId: string
+  deduction: number
+  isResolved: boolean
+}
+
+export interface AssessmentReport {
+  totalScore: number
+  breakdown: {
+    stockingScore: number
+    shelvingScore: number
+    dispensingAccuracyScore: number
+    quantityAccuracyScore: number
+  }
+  violations: AuditViolation[]
+  dispensingErrors: string[]
 }
 
 export interface StockEntry extends Omit<MedicineDefinition, 'quantity'> {
@@ -54,8 +95,11 @@ export interface InteractionState {
   showTeacherPanel: boolean
   showCart: boolean
   activePackageId: string | null
+  activePrescriptionId: string | null
   wrongShelfPolicy: 'block' | 'allow'
   errorCount: number
+  violations: AuditViolation[]
+  assessmentReport: AssessmentReport | null
   staging: StockEntry[]
   basket: StockEntry[]
   shelves: PharmacyShelf[]
@@ -68,9 +112,10 @@ export interface InteractionState {
 
 - 明亮現代藥局場景：入口、四座 OTC 藥架、調劑櫃檯、五座 RX 藥架、倉庫門與倉庫貨架。
 - OrbitControls 滑鼠視角與 WASD／方向鍵漫遊；底部提供入口、OTC、處方區與倉庫快速視角。
-- 教師模式：兩組預設教材包、代碼查詢、建立多組教材、加入有分類／數量／顏色的藥品、刪除教材包、設定錯架規則。
+- 教師模式：兩組預設教材包與處方、代碼查詢、建立教材／病患處方、加入有分類／數量／顏色的藥品、刪除教材包、設定錯架規則。
 - 學生模式：輸入代碼整批進貨或手動進貨；管理待上架推車、架上庫存與調劑籃。
 - 點選藥架開啟操作面板；錯誤分類會阻擋或記錄，架上藥品可拿取，3D 藥盒有懸停藥名提示。
+- 處方任務可核對病患、診斷、用法與藥品數量；提交後依進貨、上架、藥品與數量正確度結算 100 分制報告，並列出錯架稽核與修正狀態。
 - 教材包與所有教學庫存使用 Zustand persist 保存於瀏覽器。
 
 ## 安裝與啟動
